@@ -1,17 +1,16 @@
-"""TennisMatrix prototype 0.3: Home, Profile and Competency Assessment."""
-from datetime import date
-from pathlib import Path
+"""TennisMatrix 0.3.1: home, player profile, compact competency assessment."""
 import csv
 import uuid
+from datetime import date
+from pathlib import Path
 import streamlit as st
 
 st.set_page_config(page_title="TennisMatrix",page_icon="🎾",layout="wide")
-st.markdown("""<style>.block-container{max-width:1100px;padding-top:1.7rem}.hero{background:linear-gradient(110deg,#143e34,#28715d);padding:1.8rem;border-radius:16px;color:white;margin-bottom:1rem}.hero h1{color:white;margin:0}.hero p{color:#e5f5ec;margin:.5rem 0 0}</style>""",unsafe_allow_html=True)
+st.markdown("""<style>.block-container{max-width:1100px;padding-top:1.6rem}.hero{background:linear-gradient(110deg,#143e34,#28715d);padding:1.8rem;border-radius:16px;color:white;margin-bottom:1rem}.hero h1{color:white;margin:0}.hero p{color:#e5f5ec;margin:.5rem 0 0}div[data-testid='stForm'] div[data-testid='stVerticalBlock']{gap:.4rem}div[data-testid='stForm'] hr{margin:.25rem 0;border-color:#d7e2dc}</style>""",unsafe_allow_html=True)
 
 @st.cache_data
 def load_competencies():
-    path=Path(__file__).resolve().parent/'competencies.csv'
-    with path.open(encoding='utf-8-sig',newline='') as f:
+    with (Path(__file__).resolve().parent/'competencies.csv').open(encoding='utf-8-sig',newline='') as f:
         return list(csv.DictReader(f))
 
 if 'profile' not in st.session_state:
@@ -22,7 +21,7 @@ if 'assessments' not in st.session_state:st.session_state.assessments={}
 with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Development Dashboard','Match Journal','Training Planner','Drill Library'])
-    st.caption('Prototype 0.3 · Temporary session storage')
+    st.caption('Prototype 0.3.1 · Temporary session storage')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>🎾 TennisMatrix</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -33,7 +32,9 @@ if page=='Home':
         cols=st.columns(2)
         for col,(title,desc) in zip(cols,features[i:i+2]):
             with col:
-                with st.container(border=True):st.subheader(title);st.write(desc)
+                with st.container(border=True):
+                    st.subheader(title)
+                    st.write(desc)
 
 elif page=='Player Profile':
     st.title('👤 Player Profile')
@@ -67,14 +68,14 @@ elif page=='Competency Assessment':
     st.title('📋 Competency Assessment')
     st.warning('Prototype: ratings are saved only within this session. Use test ratings until permanent storage is added.')
     try:competencies=load_competencies()
-    except (FileNotFoundError,UnicodeError) as exc:
+    except (OSError,UnicodeError):
         st.error('Cannot load competencies.csv. Upload it beside TennisMatrix.py in GitHub.')
         st.stop()
     p=st.session_state.profile
     st.write(f'**Player:** {p["name"] or "Test player"}  |  **Declared level:** {p["level"]}')
     today=date.today()
-    month_options=[date(y,m,1) for y in range(today.year-1,today.year+2) for m in range(1,13)]
-    month=st.selectbox('Assessment month',month_options,index=month_options.index(date(today.year,today.month,1)),format_func=lambda d:d.strftime('%B %Y'))
+    months=[date(y,m,1) for y in range(today.year-1,today.year+2) for m in range(1,13)]
+    month=st.selectbox('Assessment month',months,index=months.index(date(today.year,today.month,1)),format_func=lambda d:d.strftime('%B %Y'))
     domains=list(dict.fromkeys(c['domain'] for c in competencies))
     domain=st.selectbox('Development domain',domains)
     rows=[c for c in competencies if c['domain']==domain]
@@ -87,13 +88,17 @@ elif page=='Competency Assessment':
     with st.form('assessment_form'):
         selected={}
         for c in rows:
-            st.markdown(f'#### {c["competency"]}')
-            st.caption('Expected performance: '+(c[f'{level}_expectation'] or 'Not available'))
-            if next_level:
-                st.caption('Progression target: '+(c[f'{next_level}_expectation'] or 'Not available'))
-            else:st.caption('Progression: Competency Achieved (advanced-level expectation)')
-            current=ratings.get(c['competency_id'])
-            selected[c['competency_id']]=st.selectbox('Self-rating',labels,index=current if current is not None else 0,key=f'r_{month}_{c["competency_id"]}')
+            details,rating_col=st.columns([3,1],gap='medium',vertical_alignment='top')
+            with details:
+                st.markdown(f'**{c["competency"]}**')
+                st.markdown('**Expected Performance:** '+(c[f'{level}_expectation'] or 'Not available'))
+                if next_level:
+                    st.markdown('**Progression Target:** '+(c[f'{next_level}_expectation'] or 'Not available'))
+                else:
+                    st.markdown('**Progression Target:** Competency Achieved')
+            with rating_col:
+                current=ratings.get(c['competency_id'])
+                selected[c['competency_id']]=st.selectbox('Self-rating',labels,index=current if current is not None else 0,key=f'r_{month}_{c["competency_id"]}')
             st.divider()
         save=st.form_submit_button('Save this domain for this session',type='primary')
     if save:
@@ -125,4 +130,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Prototype 0.3 · No permanent data storage')
+st.caption('TennisMatrix · Prototype 0.3.1 · No permanent data storage')
