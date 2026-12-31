@@ -1,0 +1,43 @@
+﻿competency_id,domain,competency,beginner_expectation,intermediate_expectation,advanced_expectation
+C001,Technical Skills,Forehand,Basic grip and swing; inconsistent contact; struggles with depth and spin.,Reliable topspin; can vary direction; moderate pace; occasional use of slice.,Generates pace and spin at will; precise placement; uses inside-out/inside-in variations strategically.
+C002,Technical Skills,Backhand,Limited control; often defensive; inconsistent two-handed or slice.,Solid two-handed drive; reliable slice; can rally consistently cross-court.,Offensive weapon; mixes drive and slice seamlessly; controls angles and depth.
+C003,Technical Skills,Serve,Basic motion; inconsistent toss; limited power; double faults common.,Reliable first serve; developing second serve spin; can place to corners.,"Variety of serves (flat, slice, kick); tactical placement; uses serve to set up points."
+C004,Technical Skills,Volley,Awkward positioning; inconsistent contact; struggles with timing.,Competent forehand/backhand volleys; can finish points at net; decent touch.,Confident at net; controls pace and placement; executes drop volleys and angled winners.
+C005,Technical Skills,Overhead Smash,Difficulty judging lobs; inconsistent execution.,Reliable overheads; can finish points when set up well.,"Aggressive, accurate overheads; can handle defensive situations and chase tough lobs."
+C006,Technical Skills,Return of Serve,Defensive block; struggles with timing; inconsistent depth.,Solid returns against medium pace; can neutralize first serves; aggressive on second serves.,Turns returns into offensive shots; anticipates serve patterns; controls direction and spin.
+C007,Technical Skills,Specialty Shots,Rarely attempted; inconsistent execution.,Uses drop shots and lobs occasionally; moderate success.,Confident variety; uses specialty shots tactically to disrupt opponents.
+C008,Serve & Return,First Serve Power & Accuracy,Inconsistent; lacks power and direction.,Reliable first serve with moderate pace.,"Powerful, accurate first serve with tactical placement."
+C009,Serve & Return,Second Serve Reliability,Frequent double faults; lacks spin.,Developing topspin/slice second serve.,"Confident, consistent second serve under pressure."
+C010,Serve & Return,Serve Variation,One-dimensional serve.,Occasional variation in spin or placement.,"Regularly mixes spin, speed, and placement."
+C011,Serve & Return,Return Positioning,Poor positioning; reactive returns.,Understands positioning; adjusts to server.,Proactively positions based on server tendencies.
+C012,Serve & Return,Return Strategies,Returns without plan.,Attempts to neutralize serve.,Aggressively redirects or counterattacks serve.
+C013,Footwork & Movement,Split-step Timing,Rarely uses split-step; often late.,Uses split-step inconsistently; improving timing.,"Consistent, well-timed split-step before every shot."
+C014,Footwork & Movement,Recovery Steps,Stays off-balance after shots.,Attempts recovery; sometimes late.,"Quick, efficient recovery to ready position."
+C015,Footwork & Movement,Lateral Movement,Struggles with side-to-side coverage.,Covers baseline with moderate success.,Excellent lateral speed and balance.
+C016,Footwork & Movement,Forward/Backward Movement,Slow to approach or retreat.,Improved net approaches and drop shot retrieval.,Explosive forward movement; quick recovery backward.
+C017,Footwork & Movement,Balance and Posture,Off-balance during strokes.,Improved posture; fewer off-balance errors.,Stable and balanced in all shot situations.
+C018,Tactical Awareness,Shot Selection,Limited awareness; reactive choices; frequent errors.,Understands basic patterns; improving decision-making.,Consistently chooses high-percentage shots; adapts to situations.
+C019,Tactical Awareness,Point Construction,Plays one-shot tennis; lacks planning.,Attempts to build points; uses strengths occasionally.,Constructs points with purpose; exploits opponent weaknesses.
+C020,Tactical Awareness,Adapting to Opponent,Plays same style regardless of opponent.,Recognizes opponent tendencies; adjusts occasionally.,Consistently adapts tactics based on opponent’s strengths/weaknesses.
+C021,Tactical Awareness,Playing to Surfaces,No adjustment to surface differences.,Basic understanding of surface impact on play.,Adapts game style and tactics to suit surface.
+C022,Tactical Awareness,Doubles Tactics,Limited understanding of positioning and roles.,Understands basic formations and communication.,Executes advanced formations; anticipates partner and opponent moves.
+C023,Creativity & Variety,Developing Spins,Limited spin control.,Uses topspin and slice occasionally.,Varies spin for tactical advantage.
+C024,Creativity & Variety,Using Angles,Plays mostly down the middle.,Attempts cross-court angles.,Creates sharp angles to open court.
+C025,Creativity & Variety,Improvisation,Struggles outside structured play.,Occasionally improvises under pressure.,Confident in creating solutions mid-point.
+C026,Creativity & Variety,Trick Shots,Avoids or misuses trick shots.,Uses for fun or surprise.,Executes with purpose and success.
+C027,Creativity & Variety,Variety in Rally Play,One-dimensional rallies.,Mixes pace and direction occasionally.,"Constantly varies rhythm, spin, and placement."
+C028,Match Strategy,Pre-match Planning,No plan; relies on instinct.,Basic plan based on past matches.,Detailed plan based on opponent scouting.
+C029,Match Strategy,In-match Adjustments,Sticks to one strategy.,Attempts adjustments when losing.,Adapts strategy proactively during match.
+C030,Match Strategy,Surface-specific Strategies,Same tactics on all surfaces.,Adjusts slightly for surface.,Tailors game plan to surface strengths.
+C031,Match Strategy,Singles vs Doubles Approaches,Same style in both formats.,Understands basic differences.,Adapts tactics and positioning effectively.
+C032,Match Strategy,Closing Out Matches,Struggles to finish matches.,Can close with effort and focus.,Confident and composed in closing stages.
+C033,Competitive Experience,Tournament Exposure,Limited match play experience.,Plays local tournaments occasionally.,Regularly competes in regional/national events.
+C034,Competitive Experience,Match-play Practice,Rarely plays practice matches.,Plays matches weekly.,Frequent match play with varied opponents.
+C035,Competitive Experience,Handling Pressure Situations,Struggles in tiebreaks or close sets.,Improving under pressure.,Excels in high-stakes moments.
+C036,Competitive Experience,Learning from Wins/Losses,Repeats same mistakes.,Reflects occasionally on outcomes.,Analyzes matches and applies lessons.
+C037,Competitive Experience,Match Consistency,Inconsistent performance.,Plays well in patches.,Delivers steady performance across matches.
+C038,Physical Fitness,Strength,Limited strength; struggles with power generation.,Developing core and leg strength; improved shot stability.,Strong kinetic chain; generates power efficiently.
+C039,Physical Fitness,Endurance,Fatigues quickly; inconsistent performance.,Can sustain moderate match play; some recovery ability.,High stamina; maintains intensity over long matches.
+C040,Physical Fitness,Speed,Slow reactions; difficulty reaching wide balls.,Improved court coverage; decent acceleration.,Explosive first step; anticipates and reaches difficult shots.
+C041,Physical Fitness,Agility,Struggles with direction changes.,Can change direction with moderate control.,"Quick, balanced movement in all directions."
+C042,Physical Fitness,Flexibility & Mobility,Limited range of motion; injury risk.,Improved flexibility; fewer movement restrictions.,Excellent mobility; fluid movement and injury resilience.
