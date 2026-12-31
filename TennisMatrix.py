@@ -5,7 +5,7 @@ import uuid
 from datetime import date
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencodea
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 import pandas as pd
