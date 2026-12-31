@@ -142,7 +142,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Training Planner','Drill Library'])
-    st.caption('Version 0.5.2 · Cloud storage' if cloud_ready else 'Version 0.5.2 · Test mode (temporary)')
+    st.caption('Version 0.6 · Cloud storage' if cloud_ready else 'Version 0.6 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -151,7 +151,7 @@ if page=='Home':
     features=[('👤 Player Profile','Enter your playing details.'),
               ('📋 Competency Assessment','Assess all 42 competencies.'),
               ('🗓️ Assessment History','Review and compare monthly assessments.'),
-              ('📈 Development Dashboard','Coming soon.'),
+              ('📈 Development Dashboard','See current performance, benchmarks and priorities.'),
               ('🎾 Match Journal','Coming soon.'),
               ('⏱️ Training Planner','Coming soon.'),
               ('📚 Drill Library','Coming soon.')]
@@ -342,9 +342,92 @@ elif page=='Assessment History':
                 st.altair_chart(chart,use_container_width=True)
             st.caption('Each chart point represents one saved month, not a day. Partial assessments can affect comparisons.')
 
+
+elif page=='Development Dashboard':
+    st.title('📈 Development Dashboard')
+    st.write('Your latest saved assessment, development priorities and progress against your playing-level benchmark.')
+    try:competencies=load_competencies()
+    except (OSError,UnicodeError):
+        st.error('Cannot load competencies.csv. Keep it beside TennisMatrix.py in GitHub.')
+        st.stop()
+    profile=st.session_state.profile
+    player_id=profile['player_id']
+    saved={month:ratings for (pid,month),ratings in st.session_state.assessments.items() if pid==player_id}
+    months=sorted(m for m,ratings in saved.items() if ratings)
+    if not months:
+        st.info('No assessment ratings saved yet. Complete and save some ratings in Competency Assessment to activate the dashboard.')
+    else:
+        chosen=st.selectbox('Assessment month',months,index=len(months)-1,format_func=month_label)
+        ratings=saved[chosen]
+        domains,overall,count=averages(competencies,ratings)
+        assessed_level=profile['level']
+        benchmark={'Beginner':2.0,'Intermediate':3.5,'Advanced':4.5}[assessed_level]
+        complete=count==len(competencies)
+        recommended=('Beginner' if overall<2.5 else 'Advanced' if overall>4.5 else 'Intermediate') if overall is not None and complete else None
+        st.caption(f'Player: {profile["name"] or "Test player"}  |  Assessment: {month_label(chosen)}')
+        cols=st.columns(4)
+        cols[0].metric('Overall Rating',fmt(overall))
+        cols[1].metric('Player Assessed Level',assessed_level)
+        cols[2].metric('Recommended Level',recommended or 'Pending')
+        cols[3].metric('Competencies Rated',f'{count}/{len(competencies)}')
+        if not complete:
+            st.warning('This assessment is incomplete. A Recommended Level will appear once all 42 competencies have ratings. Domain scores shown below are provisional.')
+        else:
+            st.caption('Recommended Level is calculated from the overall average: below 2.5 Beginner; 2.5–4.5 Intermediate; above 4.5 Advanced. This is an assessment guide, not a formal playing classification.')
+        st.subheader('Domain performance against benchmark')
+        st.caption(f'Benchmark for Player Assessed Level ({assessed_level}): {benchmark:.1f}. Gaps are calculated as rating minus benchmark.')
+        domain_rows=[]
+        chart_rows=[]
+        for domain,value in domains.items():
+            gap=value-benchmark if value is not None else None
+            domain_rows.append((domain,fmt(value),fmt(benchmark),fmt(gap,signed=True)))
+            if value is not None:
+                chart_rows.extend([{'Domain':domain,'Series':'Current rating','Score':value},
+                                   {'Domain':domain,'Series':'Benchmark','Score':benchmark}])
+        blue_table(['Development Domain','Rating','Benchmark','Gap'],domain_rows,numeric_columns=(1,2,3))
+        if chart_rows:
+            chart=(alt.Chart(pd.DataFrame(chart_rows))
+                .mark_bar()
+                .encode(x=alt.X('Score:Q',title='Rating (1–5)',scale=alt.Scale(domain=[0,5])),
+                        y=alt.Y('Domain:N',sort=list(domains),title=None),
+                        color=alt.Color('Series:N',scale=alt.Scale(domain=['Current rating','Benchmark'],range=['#217b92','#b5c9d6'])),
+                        yOffset='Series:N',
+                        tooltip=['Domain:N','Series:N',alt.Tooltip('Score:Q',format='.2f')])
+                .properties(height=350))
+            st.altair_chart(chart,use_container_width=True)
+        st.subheader('Development priorities')
+        rated=[(c['domain'],c['competency'],ratings[c['competency_id']])
+               for c in competencies if c['competency_id'] in ratings]
+        if rated:
+            lowest=sorted(rated,key=lambda r:(r[2],r[0],r[1]))[:5]
+            blue_table(['Domain','Competency','Rating'],lowest,numeric_columns=(2,))
+            st.caption('These are the five lowest rated individual competencies. Ties are shown alphabetically. They are potential training priorities, not automatic drill recommendations.')
+            strongest=sorted(rated,key=lambda r:(-r[2],r[0],r[1]))[:5]
+            with st.expander('View highest rated competencies'):
+                blue_table(['Domain','Competency','Rating'],strongest,numeric_columns=(2,))
+        if len(months)>=2:
+            st.subheader('Overall progress by month')
+            trend=[]
+            for month in months:
+                _,score,n=averages(competencies,saved[month])
+                if score is not None:
+                    trend.append({'Month':date.fromisoformat(month).strftime('%b %Y'),'Overall':score,'Rated':n})
+            if len(trend)>=2:
+                order=[r['Month'] for r in trend]
+                chart=(alt.Chart(pd.DataFrame(trend))
+                    .mark_line(point=True,color='#217b92',strokeWidth=3)
+                    .encode(x=alt.X('Month:N',sort=order,title='Assessment month',axis=alt.Axis(labelAngle=-35)),
+                            y=alt.Y('Overall:Q',title='Overall rating',scale=alt.Scale(domain=[1,5])),
+                            tooltip=['Month:N',alt.Tooltip('Overall:Q',format='.2f'),'Rated:Q'])
+                    .properties(height=280))
+                st.altair_chart(chart,use_container_width=True)
+            st.caption('Partial months are included in the trend; changes in the number of rated competencies can affect comparisons.')
+        else:
+            st.info('Save another monthly assessment to see a progress chart.')
+
 else:
     st.title(page)
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.5.2 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.6 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
