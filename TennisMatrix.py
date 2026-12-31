@@ -391,7 +391,7 @@ elif page=='Development Dashboard':
             radar=go.Figure()
             radar.add_trace(go.Scatterpolar(r=benchmark_values,theta=theta,
                 fill='toself',name='Assessed-level benchmark',
-                line=dict(color='#92aec4'),fillcolor='rgba(146,174,196,0.12)'))
+                line=dict(color='#d62828',width=3),fillcolor='rgba(214,40,40,0.08)'))
             radar.add_trace(go.Scatterpolar(r=scores+[scores[0]],theta=theta,
                 connectgaps=False,fill='toself' if all(v is not None for v in scores) else 'none',
                 name='Current rating',line=dict(color='#167c9b',width=3),
