@@ -21,6 +21,8 @@ st.markdown("""<style>
 div[data-testid='stForm'] div[data-testid='stVerticalBlock']{gap:.4rem}
 div[data-testid='stForm'] hr{margin:.25rem 0;border-color:#d7e2dc}
 .tm-table-wrap{width:100%;overflow-x:auto;margin:.65rem 0 1.25rem}
+.tm-table-wrap.scrollable{max-height:390px;overflow:auto;border:1px solid #dbe8ef;border-radius:8px}
+.tm-table-wrap.scrollable thead th{position:sticky;top:0;z-index:1}
 .tm-table{width:100%;border-collapse:collapse;font-size:.93rem}
 .tm-table th{background:#cde9f9;color:#163b55;font-weight:700;text-align:left;padding:.65rem .75rem;border-bottom:2px solid #8bbbd5;white-space:nowrap}
 .tm-table td{padding:.55rem .75rem;border-bottom:1px solid #dbe8ef;vertical-align:top}
@@ -107,7 +109,7 @@ def fmt(value,decimal=2,signed=False):
     if value is None:return '—'
     return f'{value:+.{decimal}f}' if signed else f'{value:.{decimal}f}'
 
-def blue_table(headers,rows,numeric_columns=(),bold_last=False):
+def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False):
     """Readable light-blue headers and right-aligned numeric columns."""
     esc=lambda value:html.escape(str(value)) if value is not None else '—'
     head=''.join(f'<th class="{"num" if i in numeric_columns else ""}">{esc(h)}</th>' for i,h in enumerate(headers))
@@ -116,7 +118,7 @@ def blue_table(headers,rows,numeric_columns=(),bold_last=False):
         klass=' class="total"' if bold_last and row_index==len(rows)-1 else ''
         cells=''.join(f'<td class="{"num" if i in numeric_columns else ""}">{esc(v)}</td>' for i,v in enumerate(row))
         body.append(f'<tr{klass}>{cells}</tr>')
-    st.markdown('<div class="tm-table-wrap"><table class="tm-table"><thead><tr>'+head+'</tr></thead><tbody>'+''.join(body)+'</tbody></table></div>',unsafe_allow_html=True)
+    st.markdown('<div class="tm-table-wrap'+(' scrollable' if scrollable else '')+'"><table class="tm-table"><thead><tr>'+head+'</tr></thead><tbody>'+''.join(body)+'</tbody></table></div>',unsafe_allow_html=True)
 
 if 'profile' not in st.session_state:
     st.session_state.profile={'player_id':str(uuid.uuid4()),'name':'','dob':date(2000,1,1),
@@ -140,7 +142,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Training Planner','Drill Library'])
-    st.caption('Version 0.5.1 · Cloud storage' if cloud_ready else 'Version 0.5.1 · Test mode (temporary)')
+    st.caption('Version 0.5.2 · Cloud storage' if cloud_ready else 'Version 0.5.2 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -294,7 +296,7 @@ elif page=='Assessment History':
         st.subheader('Individual ratings for selected month')
         blue_table(['Domain','Competency','Rating'],[
             (c['domain'],c['competency'],saved[selected_month].get(c['competency_id']))
-            for c in competencies],numeric_columns=(2,))
+            for c in competencies],numeric_columns=(2,),scrollable=True)
         if len(months)>=2:
             st.subheader('Compare two months')
             left,right=st.columns(2)
@@ -316,7 +318,7 @@ elif page=='Assessment History':
                     comparison.append((c['domain'],c['competency'],a,b,
                                        f'{b-a:+d}' if a is not None and b is not None else '—'))
                 blue_table(['Domain','Competency',month_label(earlier),month_label(later),'Change'],
-                           comparison,numeric_columns=(2,3,4))
+                           comparison,numeric_columns=(2,3,4),scrollable=True)
                 st.subheader('Domain comparison')
                 blue_table(['Domain','Earlier','Later','Change'],[
                     (d,fmt(old_scores[d]),fmt(new_scores[d]),
@@ -345,4 +347,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.5.1 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.5.2 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
