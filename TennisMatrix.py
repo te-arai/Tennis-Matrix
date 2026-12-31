@@ -1,4 +1,4 @@
-"""TennisMatrix 0.5.1: interface refinements, assessment history and Supabase storage."""
+"""TennisMatrix 0.6.1: radar dashboard and top-ten development priorities."""
 import csv
 import html
 import json
@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 import altair as alt
+import plotly.graph_objects as go
 import pandas as pd
 import streamlit as st
 
@@ -109,13 +110,13 @@ def fmt(value,decimal=2,signed=False):
     if value is None:return '—'
     return f'{value:+.{decimal}f}' if signed else f'{value:.{decimal}f}'
 
-def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False):
+def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,bold_first=0):
     """Readable light-blue headers and right-aligned numeric columns."""
     esc=lambda value:html.escape(str(value)) if value is not None else '—'
     head=''.join(f'<th class="{"num" if i in numeric_columns else ""}">{esc(h)}</th>' for i,h in enumerate(headers))
     body=[]
     for row_index,row in enumerate(rows):
-        klass=' class="total"' if bold_last and row_index==len(rows)-1 else ''
+        klass=' class="total"' if (bold_last and row_index==len(rows)-1) or row_index<bold_first else ''
         cells=''.join(f'<td class="{"num" if i in numeric_columns else ""}">{esc(v)}</td>' for i,v in enumerate(row))
         body.append(f'<tr{klass}>{cells}</tr>')
     st.markdown('<div class="tm-table-wrap'+(' scrollable' if scrollable else '')+'"><table class="tm-table"><thead><tr>'+head+'</tr></thead><tbody>'+''.join(body)+'</tbody></table></div>',unsafe_allow_html=True)
@@ -377,31 +378,36 @@ elif page=='Development Dashboard':
         st.subheader('Domain performance against benchmark')
         st.caption(f'Benchmark for Player Assessed Level ({assessed_level}): {benchmark:.1f}. Gaps are calculated as rating minus benchmark.')
         domain_rows=[]
-        chart_rows=[]
         for domain,value in domains.items():
             gap=value-benchmark if value is not None else None
             domain_rows.append((domain,fmt(value),fmt(benchmark),fmt(gap,signed=True)))
-            if value is not None:
-                chart_rows.extend([{'Domain':domain,'Series':'Current rating','Score':value},
-                                   {'Domain':domain,'Series':'Benchmark','Score':benchmark}])
         blue_table(['Development Domain','Rating','Benchmark','Gap'],domain_rows,numeric_columns=(1,2,3))
-        if chart_rows:
-            chart=(alt.Chart(pd.DataFrame(chart_rows))
-                .mark_bar()
-                .encode(x=alt.X('Score:Q',title='Rating (1–5)',scale=alt.Scale(domain=[0,5])),
-                        y=alt.Y('Domain:N',sort=list(domains),title=None),
-                        color=alt.Color('Series:N',scale=alt.Scale(domain=['Current rating','Benchmark'],range=['#217b92','#b5c9d6'])),
-                        yOffset='Series:N',
-                        tooltip=['Domain:N','Series:N',alt.Tooltip('Score:Q',format='.2f')])
-                .properties(height=350))
-            st.altair_chart(chart,use_container_width=True)
+        labels=list(domains)
+        scores=[domains[d] for d in labels]
+        if any(value is not None for value in scores):
+            # Missing domain ratings stay missing, rather than appearing as zero.
+            theta=labels+[labels[0]]
+            benchmark_values=[benchmark]*len(theta)
+            radar=go.Figure()
+            radar.add_trace(go.Scatterpolar(r=benchmark_values,theta=theta,
+                fill='toself',name='Assessed-level benchmark',
+                line=dict(color='#92aec4'),fillcolor='rgba(146,174,196,0.12)'))
+            radar.add_trace(go.Scatterpolar(r=scores+[scores[0]],theta=theta,
+                connectgaps=False,fill='toself' if all(v is not None for v in scores) else 'none',
+                name='Current rating',line=dict(color='#167c9b',width=3),
+                fillcolor='rgba(22,124,155,0.20)'))
+            radar.update_layout(polar=dict(radialaxis=dict(visible=True,range=[0,5],dtick=1)),
+                showlegend=True,margin=dict(l=75,r=75,t=30,b=35),height=480)
+            st.plotly_chart(radar,use_container_width=True)
+            if any(v is None for v in scores):
+                st.caption('Unrated domains are omitted from the current-rating shape; no zero scores are assumed.')
         st.subheader('Development priorities')
         rated=[(c['domain'],c['competency'],ratings[c['competency_id']])
                for c in competencies if c['competency_id'] in ratings]
         if rated:
-            lowest=sorted(rated,key=lambda r:(r[2],r[0],r[1]))[:5]
-            blue_table(['Domain','Competency','Rating'],lowest,numeric_columns=(2,))
-            st.caption('These are the five lowest rated individual competencies. Ties are shown alphabetically. They are potential training priorities, not automatic drill recommendations.')
+            lowest=sorted(rated,key=lambda r:(r[2],r[0],r[1]))[:10]
+            blue_table(['Domain','Competency','Rating'],lowest,numeric_columns=(2,),bold_first=5)
+            st.caption('These are the ten lowest rated individual competencies; the first five are bold. Ties are shown alphabetically. They are potential training priorities, not automatic drill recommendations.')
             strongest=sorted(rated,key=lambda r:(-r[2],r[0],r[1]))[:5]
             with st.expander('View highest rated competencies'):
                 blue_table(['Domain','Competency','Rating'],strongest,numeric_columns=(2,))
