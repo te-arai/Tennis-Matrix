@@ -1,4 +1,4 @@
-"""TennisMatrix 0.6.3: dashboard presentation refinements."""
+"""TennisMatrix 0.6.4: dashboard refinements and player identification banner."""
 import csv
 import html
 import json
@@ -33,6 +33,7 @@ div[data-testid='stForm'] hr{margin:.25rem 0;border-color:#d7e2dc}
 .tm-table td.gap-positive{color:#18743c;font-weight:700}
 .tm-table td.gap-negative{color:#c62828;font-weight:700}
 .st-key-dashboard-metrics [data-testid="stMetricValue"]{font-weight:800}
+.tm-player-banner{background:#d8eefb;border:1px solid #a4d0e8;border-radius:9px;color:#174765;padding:.8rem 1rem;margin:.35rem 0 1.1rem;font-size:1rem}
 </style>""",unsafe_allow_html=True)
 
 @st.cache_data
@@ -123,16 +124,30 @@ def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,
         cells=[]
         for i,v in enumerate(row):
             classes=['num'] if i in numeric_columns else []
-            if i==gap_column and isinstance(v,(int,float,str)):
+            if i==gap_column:
                 try:
-                    gap_value=float(v)
-                    if gap_value>0:classes.append('gap-positive')
-                    elif gap_value<0:classes.append('gap-negative')
+                    gap=float(v)
+                    if gap>0:classes.append('gap-positive')
+                    elif gap<0:classes.append('gap-negative')
                 except (ValueError,TypeError):pass
             cells.append(f'<td class="{" ".join(classes)}">{esc(v)}</td>')
         cells=''.join(cells)
         body.append(f'<tr{klass}>{cells}</tr>')
     st.markdown('<div class="tm-table-wrap'+(' scrollable' if scrollable else '')+'"><table class="tm-table"><thead><tr>'+head+'</tr></thead><tbody>'+''.join(body)+'</tbody></table></div>',unsafe_allow_html=True)
+
+def player_banner():
+    """Standard player identification for assessment-related pages.
+
+    TODO: Call on Match Journal, Training Planner and Drill Library when built.
+    Do not show on Home or Player Profile.
+    """
+    p=st.session_state.profile
+    name=html.escape(p.get('name') or 'Not entered')
+    level=html.escape(p.get('level') or 'Not selected')
+    st.markdown(
+        f'<div class="tm-player-banner"><strong>Player:</strong> {name}'
+        f' &nbsp;|&nbsp; <strong>Player Assessed Level:</strong> {level}</div>',
+        unsafe_allow_html=True)
 
 if 'profile' not in st.session_state:
     st.session_state.profile={'player_id':str(uuid.uuid4()),'name':'','dob':date(2000,1,1),
@@ -156,7 +171,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Training Planner','Drill Library'])
-    st.caption('Version 0.6.3 · Cloud storage' if cloud_ready else 'Version 0.6.3 · Test mode (temporary)')
+    st.caption('Version 0.6.4 · Cloud storage' if cloud_ready else 'Version 0.6.4 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -216,13 +231,13 @@ elif page=='Player Profile':
 
 elif page=='Competency Assessment':
     st.title('📋 Competency Assessment')
+    player_banner()
     st.info('Assessments are saved in the cloud.' if cloud_ready else 'Test mode: ratings are temporary.')
     try:competencies=load_competencies()
     except (OSError,UnicodeError):
         st.error('Cannot load competencies.csv. Keep it beside TennisMatrix.py in GitHub.')
         st.stop()
     p=st.session_state.profile
-    st.write(f'**Player:** {p["name"] or "Test player"}  |  **Player Assessed Level:** {p["level"]}')
     months=[date(y,m,1) for y in range(2026,2030) for m in range(1,13) if (y,m)>=(2026,12)]
     today=date.today()
     default=date(today.year,today.month,1)
@@ -285,6 +300,7 @@ elif page=='Competency Assessment':
 
 elif page=='Assessment History':
     st.title('🗓️ Assessment History')
+    player_banner()
     st.write('Review saved months and compare how individual competencies and domains have changed.')
     try:competencies=load_competencies()
     except (OSError,UnicodeError):
@@ -359,6 +375,7 @@ elif page=='Assessment History':
 
 elif page=='Development Dashboard':
     st.title('📈 Development Dashboard')
+    player_banner()
     st.write('Your latest saved assessment, development priorities and progress against your playing-level benchmark.')
     try:competencies=load_competencies()
     except (OSError,UnicodeError):
@@ -451,4 +468,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.6.3 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.6.4 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
