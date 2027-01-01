@@ -1,4 +1,4 @@
-"""TennisMatrix 0.7.1: Match Journal layout and Match History."""
+"""TennisMatrix 0.8: Read-only Drill Library with development priority filter."""
 import csv
 import html
 import json
@@ -44,6 +44,24 @@ div[data-testid="stForm"] div[data-testid="stExpander"] summary p{color:#163b55;
 def load_competencies():
     with (Path(__file__).resolve().parent/'competencies.csv').open(encoding='utf-8-sig',newline='') as f:
         return list(csv.DictReader(f))
+
+DRILL_COLUMNS=['Skill','Level','#','Drill Name','Purpose','Drill Description',
+               'Drill ID','Domain','Skill Key','Session Block','Minutes','Intensity','Success Measure']
+
+@st.cache_data
+def load_drills():
+    path=Path(__file__).resolve().parent/'drills.csv'
+    with path.open(encoding='utf-8-sig',newline='') as f:
+        reader=csv.DictReader(f)
+        missing=[col for col in DRILL_COLUMNS if col not in (reader.fieldnames or [])]
+        if missing:
+            raise ValueError('drills.csv is missing columns: '+', '.join(missing))
+        drills=[{k:(v or '').strip() for k,v in row.items() if k is not None}
+                for row in reader if (row.get('Drill ID') or '').strip()]
+    ids=[d['Drill ID'] for d in drills]
+    if len(ids)!=len(set(ids)):
+        raise ValueError('drills.csv contains duplicate Drill ID values.')
+    return drills
 
 def cloud_config():
     try:
@@ -175,7 +193,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Match History','Training Planner','Drill Library'])
-    st.caption('Version 0.7.1 · Cloud storage' if cloud_ready else 'Version 0.7.1 · Test mode (temporary)')
+    st.caption('Version 0.8 · Cloud storage' if cloud_ready else 'Version 0.8 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -188,7 +206,7 @@ if page=='Home':
               ('🎾 Match Journal','Record and reflect on your matches.'),
               ('📚 Match History','Review your results and match performance.'),
               ('⏱️ Training Planner','Coming soon.'),
-              ('📚 Drill Library','Coming soon.')]
+              ('📚 Drill Library','Search exercises for your development needs.')]
     for i in range(0,len(features),2):
         cols=st.columns(2)
         for col,(title,desc) in zip(cols,features[i:i+2]):
@@ -607,6 +625,103 @@ elif page=='Match History':
             else:st.info('No competency observations recorded for this match.')
         else:st.info('No matches match the selected filters.')
 
+elif page=='Drill Library':
+    st.title('📚 Drill Library')
+    player_banner()
+    st.caption('Read-only reference library. Find exercises by competency, playing level, intensity and time.')
+    try:
+        drills=load_drills()
+    except FileNotFoundError:
+        st.warning('Drill data not yet installed. Export the Extended Drills sheet from your Excel workbook as CSV, name it drills.csv, and upload it beside TennisMatrix.py in GitHub.')
+        st.stop()
+    except (ValueError,OSError,UnicodeError) as exc:
+        st.error(f'Unable to load drills.csv: {exc}')
+        st.stop()
+    if not drills:
+        st.warning('drills.csv contains no drills yet. Import your Extended Drills worksheet to activate this page.')
+        st.stop()
+    st.markdown('<div class="tm-player-banner"><strong>Find a Drill</strong></div>',unsafe_allow_html=True)
+    profile=st.session_state.profile
+    level_options=['All','Beginner','Intermediate','Advanced']
+    default_level=profile.get('level','Intermediate')
+    mode=st.radio('Library view',['All drills','My Development Priorities'],horizontal=True)
+    focus_keys=set()
+    if mode=='My Development Priorities':
+        try:
+            competencies=load_competencies()
+        except (OSError,UnicodeError):
+            st.error('Cannot load competencies.csv to calculate priorities.');st.stop()
+        player_id=profile['player_id']
+        saved={month:ratings for (pid,month),ratings in st.session_state.assessments.items()
+               if pid==player_id and ratings}
+        if not saved:
+            st.info('No saved assessment ratings yet. Save a competency assessment to identify priorities.')
+        else:
+            latest=max(saved)
+            current=saved[latest]
+            rated=[(int(current[c['competency_id']]),c['domain'],c['competency'])
+                   for c in competencies if c['competency_id'] in current]
+            rated.sort(key=lambda x:(x[0],x[1],x[2]))
+            focus_keys={f'{domain}|{skill}' for _,domain,skill in rated[:10]}
+            st.caption(f'Using your ten lowest-rated competencies from {month_label(latest)}. '
+                       'Only skills with matching drills will appear.')
+            if rated:
+                blue_table(['Priority skill','Rating'],[(f'{d} | {skill}',str(score))
+                           for score,d,skill in rated[:10]],numeric_columns=(1,))
+    search=st.text_input('Search drill name, purpose or description',placeholder='e.g. second serve')
+    a,b,c=st.columns(3)
+    domains=sorted({d['Domain'] for d in drills if d['Domain']})
+    domain=a.selectbox('Development Domain',['All']+domains)
+    skills=sorted({d['Skill'] for d in drills if d['Skill'] and (domain=='All' or d['Domain']==domain)})
+    skill=b.selectbox('Competency / Skill',['All']+skills)
+    level=c.selectbox('Player Level',level_options,index=level_options.index(default_level) if default_level in level_options else 0)
+    a,b,c=st.columns(3)
+    blocks=sorted({d['Session Block'] for d in drills if d['Session Block']})
+    block=a.selectbox('Session Block',['All']+blocks)
+    intensity=b.selectbox('Intensity',['All','Low','Medium','High'])
+    duration=c.selectbox('Maximum duration',['Any',5,10,15,20,30,45,60],format_func=lambda x:'Any' if x=='Any' else f'{x} minutes')
+    needle=search.casefold().strip()
+    filtered=[]
+    for d in drills:
+        if mode=='My Development Priorities' and d['Skill Key'] not in focus_keys:continue
+        if domain!='All' and d['Domain']!=domain:continue
+        if skill!='All' and d['Skill']!=skill:continue
+        if level!='All' and d['Level']!=level:continue
+        if block!='All' and d['Session Block']!=block:continue
+        if intensity!='All' and d['Intensity']!=intensity:continue
+        if duration!='Any':
+            try:
+                if float(d['Minutes'])>duration:continue
+            except (ValueError,TypeError):continue
+        if needle and not any(needle in d[k].casefold() for k in
+            ['Drill ID','Drill Name','Purpose','Drill Description','Skill']):continue
+        filtered.append(d)
+    st.markdown('<div class="tm-player-banner"><strong>Drill Results</strong></div>',unsafe_allow_html=True)
+    st.write(f'**{len(filtered)} matching drills** out of {len(drills)} in the library')
+    if not filtered:
+        st.info('No drills match these filters. Try another level, domain or search term.')
+    else:
+        blue_table(['Drill ID','Drill Name','Competency','Level','Minutes','Intensity'],[
+            (d['Drill ID'],d['Drill Name'],d['Skill'],d['Level'],d['Minutes'],d['Intensity'])
+            for d in filtered],numeric_columns=(4,),scrollable=True)
+        st.markdown('<div class="tm-player-banner"><strong>Drill Details</strong></div>',unsafe_allow_html=True)
+        choices={d['Drill ID']:d for d in filtered}
+        selected=st.selectbox('Select a drill',list(choices),format_func=lambda key:
+            f"{key} | {choices[key]['Drill Name']}")
+        d=choices[selected]
+        st.subheader(d['Drill Name'])
+        blue_table(['Field','Details'],[
+            ('Drill ID',d['Drill ID']),('Development Domain',d['Domain']),
+            ('Competency',d['Skill']),('Level',d['Level']),
+            ('Drill Number',d['#']),('Purpose',d['Purpose']),
+            ('Session Block',d['Session Block']),('Minutes',d['Minutes']),
+            ('Intensity',d['Intensity'])])
+        st.markdown('**How to Run the Drill**')
+        st.write(d['Drill Description'] or 'No description provided.')
+        st.markdown('**Success Measure**')
+        st.write(d['Success Measure'] or 'Not specified.')
+        st.caption('Reference only: selecting a drill does not change your assessment or create a training session.')
+
 elif page=='Development Dashboard':
     st.title('📈 Development Dashboard')
     player_banner()
@@ -702,4 +817,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.7.1 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.8 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
