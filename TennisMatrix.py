@@ -58,9 +58,11 @@ def load_drills():
             raise ValueError('drills.csv is missing columns: '+', '.join(missing))
         drills=[{k:(v or '').strip() for k,v in row.items() if k is not None}
                 for row in reader if (row.get('Drill ID') or '').strip()]
-    ids=[d['Drill ID'] for d in drills]
-    if len(ids)!=len(set(ids)):
-        raise ValueError('drills.csv contains duplicate Drill ID values.')
+    # Original workbook reuses some IDs for different skills (e.g. Strength and Split-step).
+    # Preserve original IDs and distinguish rows by skill key + level + ID.
+    composite=[(d['Skill Key'],d['Level'],d['Drill ID']) for d in drills]
+    if len(composite)!=len(set(composite)):
+        raise ValueError('drills.csv contains duplicate Skill Key / Level / Drill ID combinations.')
     return drills
 
 def cloud_config():
@@ -705,10 +707,9 @@ elif page=='Drill Library':
             (d['Drill ID'],d['Drill Name'],d['Skill'],d['Level'],d['Minutes'],d['Intensity'])
             for d in filtered],numeric_columns=(4,),scrollable=True)
         st.markdown('<div class="tm-player-banner"><strong>Drill Details</strong></div>',unsafe_allow_html=True)
-        choices={d['Drill ID']:d for d in filtered}
-        selected=st.selectbox('Select a drill',list(choices),format_func=lambda key:
-            f"{key} | {choices[key]['Drill Name']}")
-        d=choices[selected]
+        selected=st.selectbox('Select a drill',range(len(filtered)),format_func=lambda i:
+            f"{filtered[i]['Drill ID']} | {filtered[i]['Skill']} | {filtered[i]['Drill Name']}")
+        d=filtered[selected]
         st.subheader(d['Drill Name'])
         blue_table(['Field','Details'],[
             ('Drill ID',d['Drill ID']),('Development Domain',d['Domain']),
