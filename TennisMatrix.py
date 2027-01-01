@@ -1,4 +1,4 @@
-"""TennisMatrix 0.6.1: radar dashboard and top-ten development priorities."""
+"""TennisMatrix 0.6.3: dashboard presentation refinements."""
 import csv
 import html
 import json
@@ -30,6 +30,9 @@ div[data-testid='stForm'] hr{margin:.25rem 0;border-color:#d7e2dc}
 .tm-table tbody tr:nth-child(even){background:#f0f8fd}
 .tm-table .num{text-align:right;font-variant-numeric:tabular-nums}
 .tm-table .total{font-weight:700;background:#e0f0fb}
+.tm-table td.gap-positive{color:#18743c;font-weight:700}
+.tm-table td.gap-negative{color:#c62828;font-weight:700}
+.st-key-dashboard-metrics [data-testid="stMetricValue"]{font-weight:800}
 </style>""",unsafe_allow_html=True)
 
 @st.cache_data
@@ -110,14 +113,24 @@ def fmt(value,decimal=2,signed=False):
     if value is None:return '—'
     return f'{value:+.{decimal}f}' if signed else f'{value:.{decimal}f}'
 
-def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,bold_first=0):
+def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,bold_first=0,gap_column=None):
     """Readable light-blue headers and right-aligned numeric columns."""
     esc=lambda value:html.escape(str(value)) if value is not None else '—'
     head=''.join(f'<th class="{"num" if i in numeric_columns else ""}">{esc(h)}</th>' for i,h in enumerate(headers))
     body=[]
     for row_index,row in enumerate(rows):
         klass=' class="total"' if (bold_last and row_index==len(rows)-1) or row_index<bold_first else ''
-        cells=''.join(f'<td class="{"num" if i in numeric_columns else ""}">{esc(v)}</td>' for i,v in enumerate(row))
+        cells=[]
+        for i,v in enumerate(row):
+            classes=['num'] if i in numeric_columns else []
+            if i==gap_column and isinstance(v,(int,float,str)):
+                try:
+                    gap_value=float(v)
+                    if gap_value>0:classes.append('gap-positive')
+                    elif gap_value<0:classes.append('gap-negative')
+                except (ValueError,TypeError):pass
+            cells.append(f'<td class="{" ".join(classes)}">{esc(v)}</td>')
+        cells=''.join(cells)
         body.append(f'<tr{klass}>{cells}</tr>')
     st.markdown('<div class="tm-table-wrap'+(' scrollable' if scrollable else '')+'"><table class="tm-table"><thead><tr>'+head+'</tr></thead><tbody>'+''.join(body)+'</tbody></table></div>',unsafe_allow_html=True)
 
@@ -143,7 +156,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Training Planner','Drill Library'])
-    st.caption('Version 0.6 · Cloud storage' if cloud_ready else 'Version 0.6 · Test mode (temporary)')
+    st.caption('Version 0.6.3 · Cloud storage' if cloud_ready else 'Version 0.6.3 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -358,7 +371,8 @@ elif page=='Development Dashboard':
     if not months:
         st.info('No assessment ratings saved yet. Complete and save some ratings in Competency Assessment to activate the dashboard.')
     else:
-        chosen=st.selectbox('Assessment month',months,index=len(months)-1,format_func=month_label)
+        st.markdown('#### Assessment Month')
+        chosen=st.selectbox('Assessment month',months,index=len(months)-1,format_func=month_label,label_visibility='collapsed')
         ratings=saved[chosen]
         domains,overall,count=averages(competencies,ratings)
         assessed_level=profile['level']
@@ -366,11 +380,12 @@ elif page=='Development Dashboard':
         complete=count==len(competencies)
         recommended=('Beginner' if overall<2.5 else 'Advanced' if overall>4.5 else 'Intermediate') if overall is not None and complete else None
         st.caption(f'Player: {profile["name"] or "Test player"}  |  Assessment: {month_label(chosen)}')
-        cols=st.columns(4)
-        cols[0].metric('Overall Rating',fmt(overall))
-        cols[1].metric('Player Assessed Level',assessed_level)
-        cols[2].metric('Recommended Level',recommended or 'Pending')
-        cols[3].metric('Competencies Rated',f'{count}/{len(competencies)}')
+        with st.container(key='dashboard-metrics'):
+            cols=st.columns(4)
+            cols[0].metric('Overall Rating',fmt(overall))
+            cols[1].metric('Player Assessed Level',assessed_level)
+            cols[2].metric('Recommended Level',recommended or 'Pending')
+            cols[3].metric('Competencies Rated',f'{count}/{len(competencies)}')
         if not complete:
             st.warning('This assessment is incomplete. A Recommended Level will appear once all 42 competencies have ratings. Domain scores shown below are provisional.')
         else:
@@ -381,7 +396,7 @@ elif page=='Development Dashboard':
         for domain,value in domains.items():
             gap=value-benchmark if value is not None else None
             domain_rows.append((domain,fmt(value),fmt(benchmark),fmt(gap,signed=True)))
-        blue_table(['Development Domain','Rating','Benchmark','Gap'],domain_rows,numeric_columns=(1,2,3))
+        blue_table(['Development Domain','Rating','Benchmark','Gap'],domain_rows,numeric_columns=(1,2,3),gap_column=3)
         labels=list(domains)
         scores=[domains[d] for d in labels]
         if any(value is not None for value in scores):
@@ -436,4 +451,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.6 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.6.3 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
