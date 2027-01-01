@@ -416,7 +416,7 @@ elif page=='Match Journal':
                   'Type':o['observation_type'],'Observation':o.get('observation',''),
                   'Priority':o['priority']} for o in current_obs]
     if not default_obs:default_obs=[{'Competency':'','Type':'Needs Improvement','Observation':'','Priority':'Medium'}]
-    with st.form(f'match_form_{chosen_match}'):
+    with st.form(f'match_form_{chosen_match}',enter_to_submit=False):
         with st.expander('1. Match information',expanded=True):
             c1,c2=st.columns(2)
             with c1:
