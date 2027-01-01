@@ -1,4 +1,4 @@
-"""TennisMatrix 0.7: Match Journal with cloud storage."""
+"""TennisMatrix 0.7.1: Match Journal layout and Match History."""
 import csv
 import html
 import json
@@ -24,6 +24,10 @@ div[data-testid='stForm'] hr{margin:.25rem 0;border-color:#d7e2dc}
 .tm-table-wrap{width:100%;overflow-x:auto;margin:.65rem 0 1.25rem}
 .tm-table-wrap.scrollable{max-height:390px;overflow:auto;border:1px solid #dbe8ef;border-radius:8px}
 .tm-table-wrap.scrollable thead th{position:sticky;top:0;z-index:1}
+.tm-table-wrap.five-rows{max-height:255px}
+/* Blue-on-blue section headings within the Match Journal form. */
+div[data-testid="stForm"] div[data-testid="stExpander"] summary{background:#cde9f9;border-radius:7px;color:#163b55;font-weight:700}
+div[data-testid="stForm"] div[data-testid="stExpander"] summary p{color:#163b55;font-weight:700}
 .tm-table{width:100%;border-collapse:collapse;font-size:.93rem}
 .tm-table th{background:#cde9f9;color:#163b55;font-weight:700;text-align:left;padding:.65rem .75rem;border-bottom:2px solid #8bbbd5;white-space:nowrap}
 .tm-table td{padding:.55rem .75rem;border-bottom:1px solid #dbe8ef;vertical-align:top}
@@ -114,7 +118,7 @@ def fmt(value,decimal=2,signed=False):
     if value is None:return '—'
     return f'{value:+.{decimal}f}' if signed else f'{value:.{decimal}f}'
 
-def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,bold_first=0,gap_column=None):
+def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,bold_first=0,gap_column=None,five_rows=False):
     """Readable light-blue headers and right-aligned numeric columns."""
     esc=lambda value:html.escape(str(value)) if value is not None else '—'
     head=''.join(f'<th class="{"num" if i in numeric_columns else ""}">{esc(h)}</th>' for i,h in enumerate(headers))
@@ -133,7 +137,7 @@ def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,
             cells.append(f'<td class="{" ".join(classes)}">{esc(v)}</td>')
         cells=''.join(cells)
         body.append(f'<tr{klass}>{cells}</tr>')
-    st.markdown('<div class="tm-table-wrap'+(' scrollable' if scrollable else '')+'"><table class="tm-table"><thead><tr>'+head+'</tr></thead><tbody>'+''.join(body)+'</tbody></table></div>',unsafe_allow_html=True)
+    st.markdown('<div class="tm-table-wrap'+(' scrollable' if scrollable else '')+(' five-rows' if five_rows else '')+'"><table class="tm-table"><thead><tr>'+head+'</tr></thead><tbody>'+''.join(body)+'</tbody></table></div>',unsafe_allow_html=True)
 
 def player_banner():
     """Standard player identification for assessment-related pages.
@@ -170,8 +174,8 @@ if cloud_config() and not cloud_ready:
 with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
-                              'Development Dashboard','Match Journal','Training Planner','Drill Library'])
-    st.caption('Version 0.7 · Cloud storage' if cloud_ready else 'Version 0.7 · Test mode (temporary)')
+                              'Development Dashboard','Match Journal','Match History','Training Planner','Drill Library'])
+    st.caption('Version 0.7.1 · Cloud storage' if cloud_ready else 'Version 0.7.1 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -181,7 +185,8 @@ if page=='Home':
               ('📋 Competency Assessment','Assess all 42 competencies.'),
               ('🗓️ Assessment History','Review and compare monthly assessments.'),
               ('📈 Development Dashboard','See current performance, benchmarks and priorities.'),
-              ('🎾 Match Journal','Coming soon.'),
+              ('🎾 Match Journal','Record and reflect on your matches.'),
+              ('📚 Match History','Review your results and match performance.'),
               ('⏱️ Training Planner','Coming soon.'),
               ('📚 Drill Library','Coming soon.')]
     for i in range(0,len(features),2):
@@ -400,7 +405,7 @@ elif page=='Match Journal':
     if matches:
         blue_table(['Date','Opponent','Format','Result','Scoring'],[
             (m['match_date'],m.get('opponent') or 'Not entered',m['match_format'],m['result'],m['scoring_format'])
-            for m in sorted(matches,key=lambda x:x['match_date'],reverse=True)],scrollable=True)
+            for m in sorted(matches,key=lambda x:x['match_date'],reverse=True)],scrollable=True,five_rows=True)
     else:st.info('No matches recorded yet. Start with a new match below.')
     options=['New match']+[m['id'] for m in sorted(matches,key=lambda x:x['match_date'],reverse=True)]
     chosen_match=st.selectbox('Create or edit a match',options,format_func=lambda x:'New match' if x=='New match' else
@@ -461,7 +466,7 @@ elif page=='Match Journal':
                     'Type':st.column_config.SelectboxColumn('Type',options=['Strength','Needs Improvement']),
                     'Observation':st.column_config.TextColumn('Observation'),
                     'Priority':st.column_config.SelectboxColumn('Priority',options=['Low','Medium','High'])})
-        st.subheader('6. Review and save')
+        st.markdown('<div class="tm-player-banner"><strong>6. Review and Save</strong></div>',unsafe_allow_html=True)
         st.caption('Check the match details above, then save. Existing matches can be reopened and edited from Match history.')
         submitted=st.form_submit_button('Save match',type='primary')
     if submitted:
@@ -509,6 +514,98 @@ elif page=='Match Journal':
             else:
                 st.success('Match saved permanently.' if cloud_ready else 'Match saved for this session only.')
                 st.rerun()
+
+elif page=='Match History':
+    st.title('📚 Match History')
+    player_banner()
+    st.write('Review and filter past matches. This screen is read-only; edit records in Match Journal.')
+    pid=st.session_state.profile['player_id']
+    if cloud_ready:
+        try:
+            matches=cloud_request('tm_matches',params={'select':'*','player_id':f'eq.{pid}','order':'match_date.desc'})
+        except RuntimeError as exc:
+            st.error(f'Unable to load match history: {exc}');st.stop()
+    else:
+        matches=[m for m in st.session_state.get('test_matches',{}).values() if m['player_id']==pid]
+    if not matches:
+        st.info('No saved matches yet. Add your first match in Match Journal.')
+    else:
+        st.subheader('Filter matches')
+        dmin=min(date.fromisoformat(m['match_date']) for m in matches)
+        dmax=max(date.fromisoformat(m['match_date']) for m in matches)
+        c1,c2=st.columns(2)
+        start=c1.date_input('From date',value=dmin,key='history_start')
+        end=c2.date_input('To date',value=dmax,key='history_end')
+        c1,c2,c3,c4=st.columns(4)
+        fmt_filter=c1.selectbox('Format',['All','Singles','Doubles'])
+        result_filter=c2.selectbox('Result',['All','Win','Loss','Draw','Retired','Unfinished'])
+        surface_filter=c3.selectbox('Surface',['All','Hard','Grass','Clay','Synthetic','Other','Not specified'])
+        type_filter=c4.selectbox('Match type',['All','Social','Club','Tournament','League','Coaching','Other'])
+        filtered=[m for m in matches if start<=date.fromisoformat(m['match_date'])<=end
+            and (fmt_filter=='All' or m['match_format']==fmt_filter)
+            and (result_filter=='All' or m['result']==result_filter)
+            and (surface_filter=='All' or (m.get('surface') or 'Not specified')==surface_filter)
+            and (type_filter=='All' or m['match_type']==type_filter)]
+        filtered.sort(key=lambda m:(m['match_date'],m['id']),reverse=True)
+        wins=sum(m['result']=='Win' for m in filtered)
+        losses=sum(m['result']=='Loss' for m in filtered)
+        decided=wins+losses
+        c1,c2,c3,c4=st.columns(4)
+        c1.metric('Matches Played',len(filtered))
+        c2.metric('Wins',wins)
+        c3.metric('Losses',losses)
+        c4.metric('Win Percentage',f'{wins/decided:.0%}' if decided else 'N/A')
+        st.caption('Win percentage uses completed wins and losses only; draws, retirements and unfinished matches are excluded.')
+        rating_names={None:'Not Rated',1:'Below Expectations',2:'Met Expectations',3:'Above Expectations'}
+        def score_display(m):
+            return ', '.join(str(m.get(k) or '') for k in ['set1','set2','set3','match_tiebreak'] if m.get(k)) or '—'
+        st.subheader('Match summary')
+        if filtered:
+            blue_table(['Date','Opponent','Format','Result','Score','Technical','Tactical','Mental'],[
+                (m['match_date'],m.get('opponent') or '—',m['match_format'],m['result'],score_display(m),
+                 rating_names.get(m.get('technical'),'Not Rated'),rating_names.get(m.get('tactical'),'Not Rated'),
+                 rating_names.get(m.get('mental'),'Not Rated')) for m in filtered],scrollable=True)
+            st.subheader('Detailed match review')
+            selected=st.selectbox('Select a match to review',[m['id'] for m in filtered],
+                format_func=lambda mid:next(f"{m['match_date']} | {m.get('opponent') or 'Opponent not entered'} | {m['result']}" for m in filtered if m['id']==mid))
+            m=next(m for m in filtered if m['id']==selected)
+            blue_table(['Field','Value'],[
+                ('Date',m['match_date']),('Opponent',m.get('opponent') or '—'),
+                ('Format',m['match_format']),('Match type',m['match_type']),
+                ('Surface',m.get('surface') or 'Not specified'),('Venue',m.get('venue') or '—'),
+                ('Partner',m.get('partner') or '—'),('Result',m['result']),
+                ('Scoring format',m['scoring_format']),('Score',score_display(m)),
+                ('Duration',f"{m['duration_minutes']} minutes" if m.get('duration_minutes') else '—'),
+                ('Result notes',m.get('result_notes') or '—')])
+            st.subheader('Match performance')
+            blue_table(['Area','Rating'],[
+                ('Technical',rating_names.get(m.get('technical'),'Not Rated')),
+                ('Tactical',rating_names.get(m.get('tactical'),'Not Rated')),
+                ('Mental',rating_names.get(m.get('mental'),'Not Rated'))])
+            st.subheader('Match reflections')
+            blue_table(['Prompt','Reflection'],[
+                ('What went well?',m.get('went_well') or '—'),
+                ('What needs improvement?',m.get('needs_work') or '—'),
+                ('Key turning point',m.get('turning_point') or '—'),
+                ('Lessons learned',m.get('lessons') or '—'),
+                ('Next match focus',m.get('next_focus') or '—')])
+            st.subheader('Competency observations')
+            if cloud_ready:
+                try:
+                    obs=cloud_request('tm_match_observations',params={'select':'*','match_id':f'eq.{selected}'})
+                except RuntimeError as exc:
+                    st.error(f'Could not load observations: {exc}');obs=[]
+            else:
+                obs=[o for o in st.session_state.get('test_match_observations',{}).values() if o['match_id']==selected]
+            try:
+                competency_names={c['competency_id']:f"{c['domain']} | {c['competency']}" for c in load_competencies()}
+            except (OSError,UnicodeError):competency_names={}
+            if obs:
+                blue_table(['Competency','Type','Observation','Priority'],[
+                    (competency_names.get(o['competency_id'],o['competency_id']),
+                     o['observation_type'],o.get('observation') or '—',o['priority']) for o in obs],scrollable=True)
+            else:st.info('No competency observations recorded for this match.')
+        else:st.info('No matches match the selected filters.')
 
 elif page=='Development Dashboard':
     st.title('📈 Development Dashboard')
@@ -605,4 +702,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.7 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.7.1 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
