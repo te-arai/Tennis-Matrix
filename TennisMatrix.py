@@ -1,4 +1,4 @@
-"""TennisMatrix 0.8.2: Read-only Drill Library with development priority filter."""
+"""TennisMatrix 0.8.3: Read-only Drill Library with development priority filter."""
 import csv
 import html
 import json
@@ -193,7 +193,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Match History','Training Planner','Drill Library'])
-    st.caption('Version 0.8.2 · Cloud storage' if cloud_ready else 'Version 0.8.2 · Test mode (temporary)')
+    st.caption('Version 0.8.3 · Cloud storage' if cloud_ready else 'Version 0.8.3 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -672,31 +672,23 @@ elif page=='Drill Library':
             if rated:
                 blue_table(['Priority skill','Rating'],[(f'{d} | {skill}',str(score))
                            for score,d,skill in rated[:10]],numeric_columns=(1,))
-    search=st.text_input('Search drill name, purpose or description',placeholder='e.g. second serve')
-    a,b,c=st.columns(3)
-    domains=sorted({d['Domain'] for d in drills if d['Domain']})
-    domain=a.selectbox('Development Domain',['All']+domains)
-    skills=sorted({d['Skill'] for d in drills if d['Skill'] and (domain=='All' or d['Domain']==domain)})
-    skill=b.selectbox('Competency / Skill',['All']+skills)
-    level=c.selectbox('Player Level',level_options,index=level_options.index(default_level) if default_level in level_options else 0)
-    a,b,c=st.columns(3)
+    a,b,c=st.columns([1,2,1])
+    level=a.selectbox('Player Level',level_options,index=level_options.index(default_level) if default_level in level_options else 0)
+    search=b.text_input('Search Drills',placeholder='Name or keyword...')
+    intensity=c.selectbox('Intensity',['All','Low','Medium','High'])
+    a,b=st.columns(2)
+    skills=sorted({d['Skill'] for d in drills if d['Skill']})
+    skill=a.selectbox('Competency / Skill',['All']+skills)
     blocks=sorted({d['Session Block'] for d in drills if d['Session Block']})
-    block=a.selectbox('Session Block',['All']+blocks)
-    intensity=b.selectbox('Intensity',['All','Low','Medium','High'])
-    duration=c.selectbox('Maximum duration',['Any',5,10,15,20,30,45,60],format_func=lambda x:'Any' if x=='Any' else f'{x} minutes')
+    block=b.selectbox('Session Block',['All']+blocks)
     needle=search.casefold().strip()
     filtered=[]
     for d in drills:
         if mode=='My Development Priorities' and d['Skill Key'] not in focus_keys:continue
-        if domain!='All' and d['Domain']!=domain:continue
         if skill!='All' and d['Skill']!=skill:continue
         if level!='All' and d['Level']!=level:continue
         if block!='All' and d['Session Block']!=block:continue
         if intensity!='All' and d['Intensity']!=intensity:continue
-        if duration!='Any':
-            try:
-                if float(d['Minutes'])>duration:continue
-            except (ValueError,TypeError):continue
         if needle and not any(needle in d[k].casefold() for k in
             ['Drill ID','Drill Name','Purpose','Drill Description','Skill']):continue
         filtered.append(d)
@@ -707,8 +699,8 @@ elif page=='Drill Library':
     else:
         result_rows=[(d['Drill ID'],d['Drill Name'],d['Skill'],d['Level'],d['Minutes'],d['Intensity']) for d in filtered]
         event=st.dataframe(pd.DataFrame(result_rows,columns=['Drill ID','Drill Name','Competency','Level','Minutes','Intensity']),
-            hide_index=True,use_container_width=True,height=390,on_select='rerun',selection_mode='single-row',key='drill_results_click')
-        st.markdown('<div class="tm-player-banner"><strong>Drill Details</strong></div>',unsafe_allow_html=True)
+            hide_index=True,use_container_width=True,height=250,on_select='rerun',selection_mode='single-row',key='drill_results_click')
+        st.markdown('**Drill Details**')
         if not event.selection.rows:
             st.info('Click a row in Drill Results above to view the drill details.')
             st.stop()
@@ -820,4 +812,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.8.2 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.8.3 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
