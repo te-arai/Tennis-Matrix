@@ -1,4 +1,4 @@
-"""TennisMatrix 0.8.1: Read-only Drill Library with development priority filter."""
+"""TennisMatrix 0.8.2: Read-only Drill Library with development priority filter."""
 import csv
 import html
 import json
@@ -193,7 +193,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Match History','Training Planner','Drill Library'])
-    st.caption('Version 0.8.1 · Cloud storage' if cloud_ready else 'Version 0.8.1 · Test mode (temporary)')
+    st.caption('Version 0.8.2 · Cloud storage' if cloud_ready else 'Version 0.8.2 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -720,10 +720,9 @@ elif page=='Drill Library':
             ('Drill Number',d['#']),('Purpose',d['Purpose']),
             ('Session Block',d['Session Block']),('Minutes',d['Minutes']),
             ('Intensity',d['Intensity'])])
-        st.markdown('**How to Run the Drill**')
-        st.write(d['Drill Description'] or 'No description provided.')
-        st.markdown('**Success Measure**')
-        st.write(d['Success Measure'] or 'Not specified.')
+        blue_table(['How to Run the Drill','Success Measure'],[
+            (d['Drill Description'] or 'No description provided.',
+             d['Success Measure'] or 'Not specified.')])
         st.caption('Reference only: selecting a drill does not change your assessment or create a training session.')
 
 elif page=='Development Dashboard':
@@ -821,4 +820,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.8.1 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.8.2 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
