@@ -1,4 +1,4 @@
-"""TennisMatrix 0.8: Read-only Drill Library with development priority filter."""
+"""TennisMatrix 0.8.1: Read-only Drill Library with development priority filter."""
 import csv
 import html
 import json
@@ -58,11 +58,9 @@ def load_drills():
             raise ValueError('drills.csv is missing columns: '+', '.join(missing))
         drills=[{k:(v or '').strip() for k,v in row.items() if k is not None}
                 for row in reader if (row.get('Drill ID') or '').strip()]
-    # Original workbook reuses some IDs for different skills (e.g. Strength and Split-step).
-    # Preserve original IDs and distinguish rows by skill key + level + ID.
-    composite=[(d['Skill Key'],d['Level'],d['Drill ID']) for d in drills]
-    if len(composite)!=len(set(composite)):
-        raise ValueError('drills.csv contains duplicate Skill Key / Level / Drill ID combinations.')
+    ids=[(d['Skill Key'],d['Level'],d['Drill ID']) for d in drills]
+    if len(ids)!=len(set(ids)):
+        raise ValueError('drills.csv contains duplicate composite drill identifiers.')
     return drills
 
 def cloud_config():
@@ -195,7 +193,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Match History','Training Planner','Drill Library'])
-    st.caption('Version 0.8 · Cloud storage' if cloud_ready else 'Version 0.8 · Test mode (temporary)')
+    st.caption('Version 0.8.1 · Cloud storage' if cloud_ready else 'Version 0.8.1 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -581,14 +579,18 @@ elif page=='Match History':
             return ', '.join(str(m.get(k) or '') for k in ['set1','set2','set3','match_tiebreak'] if m.get(k)) or '—'
         st.subheader('Match summary')
         if filtered:
-            blue_table(['Date','Opponent','Format','Result','Score','Technical','Tactical','Mental'],[
-                (m['match_date'],m.get('opponent') or '—',m['match_format'],m['result'],score_display(m),
+            history_rows=[(m['match_date'],m.get('opponent') or '—',m['match_format'],m['result'],score_display(m),
                  rating_names.get(m.get('technical'),'Not Rated'),rating_names.get(m.get('tactical'),'Not Rated'),
-                 rating_names.get(m.get('mental'),'Not Rated')) for m in filtered],scrollable=True)
+                 rating_names.get(m.get('mental'),'Not Rated')) for m in filtered]
+            event=st.dataframe(pd.DataFrame(history_rows,columns=['Date','Opponent','Format','Result','Score','Technical','Tactical','Mental']),
+                hide_index=True,use_container_width=True,height=390,on_select='rerun',selection_mode='single-row',key='match_history_click')
+            chosen_rows=event.selection.rows
             st.subheader('Detailed match review')
-            selected=st.selectbox('Select a match to review',[m['id'] for m in filtered],
-                format_func=lambda mid:next(f"{m['match_date']} | {m.get('opponent') or 'Opponent not entered'} | {m['result']}" for m in filtered if m['id']==mid))
-            m=next(m for m in filtered if m['id']==selected)
+            if not chosen_rows:
+                st.info('Click a row in the match summary above to view its details.')
+                st.stop()
+            m=filtered[chosen_rows[0]]
+            selected=m['id']
             blue_table(['Field','Value'],[
                 ('Date',m['match_date']),('Opponent',m.get('opponent') or '—'),
                 ('Format',m['match_format']),('Match type',m['match_type']),
@@ -703,13 +705,14 @@ elif page=='Drill Library':
     if not filtered:
         st.info('No drills match these filters. Try another level, domain or search term.')
     else:
-        blue_table(['Drill ID','Drill Name','Competency','Level','Minutes','Intensity'],[
-            (d['Drill ID'],d['Drill Name'],d['Skill'],d['Level'],d['Minutes'],d['Intensity'])
-            for d in filtered],numeric_columns=(4,),scrollable=True)
+        result_rows=[(d['Drill ID'],d['Drill Name'],d['Skill'],d['Level'],d['Minutes'],d['Intensity']) for d in filtered]
+        event=st.dataframe(pd.DataFrame(result_rows,columns=['Drill ID','Drill Name','Competency','Level','Minutes','Intensity']),
+            hide_index=True,use_container_width=True,height=390,on_select='rerun',selection_mode='single-row',key='drill_results_click')
         st.markdown('<div class="tm-player-banner"><strong>Drill Details</strong></div>',unsafe_allow_html=True)
-        selected=st.selectbox('Select a drill',range(len(filtered)),format_func=lambda i:
-            f"{filtered[i]['Drill ID']} | {filtered[i]['Skill']} | {filtered[i]['Drill Name']}")
-        d=filtered[selected]
+        if not event.selection.rows:
+            st.info('Click a row in Drill Results above to view the drill details.')
+            st.stop()
+        d=filtered[event.selection.rows[0]]
         st.subheader(d['Drill Name'])
         blue_table(['Field','Details'],[
             ('Drill ID',d['Drill ID']),('Development Domain',d['Domain']),
@@ -818,4 +821,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.8 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.8.1 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
