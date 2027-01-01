@@ -1,4 +1,4 @@
-"""TennisMatrix 0.6.4: dashboard refinements and player identification banner."""
+"""TennisMatrix 0.6.1: radar dashboard and top-ten development priorities."""
 import csv
 import html
 import json
@@ -30,10 +30,6 @@ div[data-testid='stForm'] hr{margin:.25rem 0;border-color:#d7e2dc}
 .tm-table tbody tr:nth-child(even){background:#f0f8fd}
 .tm-table .num{text-align:right;font-variant-numeric:tabular-nums}
 .tm-table .total{font-weight:700;background:#e0f0fb}
-.tm-table td.gap-positive{color:#18743c;font-weight:700}
-.tm-table td.gap-negative{color:#c62828;font-weight:700}
-.st-key-dashboard-metrics [data-testid="stMetricValue"]{font-weight:800}
-.tm-player-banner{background:#d8eefb;border:1px solid #a4d0e8;border-radius:9px;color:#174765;padding:.8rem 1rem;margin:.35rem 0 1.1rem;font-size:1rem}
 </style>""",unsafe_allow_html=True)
 
 @st.cache_data
@@ -114,40 +110,16 @@ def fmt(value,decimal=2,signed=False):
     if value is None:return '—'
     return f'{value:+.{decimal}f}' if signed else f'{value:.{decimal}f}'
 
-def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,bold_first=0,gap_column=None):
+def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,bold_first=0):
     """Readable light-blue headers and right-aligned numeric columns."""
     esc=lambda value:html.escape(str(value)) if value is not None else '—'
     head=''.join(f'<th class="{"num" if i in numeric_columns else ""}">{esc(h)}</th>' for i,h in enumerate(headers))
     body=[]
     for row_index,row in enumerate(rows):
         klass=' class="total"' if (bold_last and row_index==len(rows)-1) or row_index<bold_first else ''
-        cells=[]
-        for i,v in enumerate(row):
-            classes=['num'] if i in numeric_columns else []
-            if i==gap_column:
-                try:
-                    gap=float(v)
-                    if gap>0:classes.append('gap-positive')
-                    elif gap<0:classes.append('gap-negative')
-                except (ValueError,TypeError):pass
-            cells.append(f'<td class="{" ".join(classes)}">{esc(v)}</td>')
-        cells=''.join(cells)
+        cells=''.join(f'<td class="{"num" if i in numeric_columns else ""}">{esc(v)}</td>' for i,v in enumerate(row))
         body.append(f'<tr{klass}>{cells}</tr>')
     st.markdown('<div class="tm-table-wrap'+(' scrollable' if scrollable else '')+'"><table class="tm-table"><thead><tr>'+head+'</tr></thead><tbody>'+''.join(body)+'</tbody></table></div>',unsafe_allow_html=True)
-
-def player_banner():
-    """Standard player identification for assessment-related pages.
-
-    TODO: Call on Match Journal, Training Planner and Drill Library when built.
-    Do not show on Home or Player Profile.
-    """
-    p=st.session_state.profile
-    name=html.escape(p.get('name') or 'Not entered')
-    level=html.escape(p.get('level') or 'Not selected')
-    st.markdown(
-        f'<div class="tm-player-banner"><strong>Player:</strong> {name}'
-        f' &nbsp;|&nbsp; <strong>Player Assessed Level:</strong> {level}</div>',
-        unsafe_allow_html=True)
 
 if 'profile' not in st.session_state:
     st.session_state.profile={'player_id':str(uuid.uuid4()),'name':'','dob':date(2000,1,1),
@@ -171,7 +143,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Training Planner','Drill Library'])
-    st.caption('Version 0.6.4 · Cloud storage' if cloud_ready else 'Version 0.6.4 · Test mode (temporary)')
+    st.caption('Version 0.6 · Cloud storage' if cloud_ready else 'Version 0.6 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -231,13 +203,13 @@ elif page=='Player Profile':
 
 elif page=='Competency Assessment':
     st.title('📋 Competency Assessment')
-    player_banner()
     st.info('Assessments are saved in the cloud.' if cloud_ready else 'Test mode: ratings are temporary.')
     try:competencies=load_competencies()
     except (OSError,UnicodeError):
         st.error('Cannot load competencies.csv. Keep it beside TennisMatrix.py in GitHub.')
         st.stop()
     p=st.session_state.profile
+    st.write(f'**Player:** {p["name"] or "Test player"}  |  **Player Assessed Level:** {p["level"]}')
     months=[date(y,m,1) for y in range(2026,2030) for m in range(1,13) if (y,m)>=(2026,12)]
     today=date.today()
     default=date(today.year,today.month,1)
@@ -300,7 +272,6 @@ elif page=='Competency Assessment':
 
 elif page=='Assessment History':
     st.title('🗓️ Assessment History')
-    player_banner()
     st.write('Review saved months and compare how individual competencies and domains have changed.')
     try:competencies=load_competencies()
     except (OSError,UnicodeError):
@@ -373,9 +344,145 @@ elif page=='Assessment History':
             st.caption('Each chart point represents one saved month, not a day. Partial assessments can affect comparisons.')
 
 
+elif page=='Match Journal':
+    st.title('🎾 Match Journal')
+    player_banner()
+    st.caption('Record a match, reflect on performance, and link as many competency observations as you need.')
+    try:
+        competencies=load_competencies()
+    except (OSError,UnicodeError):
+        st.error('Cannot load competencies.csv.');st.stop()
+    pid=st.session_state.profile['player_id']
+    if cloud_ready and not st.session_state.profile_saved:
+        st.warning('Save your Player Profile before recording matches.');st.stop()
+    if 'test_matches' not in st.session_state:st.session_state.test_matches={}
+    if 'test_match_observations' not in st.session_state:st.session_state.test_match_observations={}
+    if cloud_ready:
+        try:
+            matches=cloud_request('tm_matches',params={'select':'*','player_id':f'eq.{pid}','order':'match_date.desc'})
+            observations=cloud_request('tm_match_observations',params={'select':'*','match_id':f'in.({",".join(m["id"] for m in matches)})'}) if matches else []
+        except RuntimeError as exc:
+            st.error(f'Unable to load Match Journal: {exc}. Check that the new SQL has been run.');st.stop()
+    else:
+        matches=list(st.session_state.test_matches.values())
+        observations=list(st.session_state.test_match_observations.values())
+    match_map={m['id']:m for m in matches}
+    st.subheader('Match history')
+    if matches:
+        blue_table(['Date','Opponent','Format','Result','Scoring'],[
+            (m['match_date'],m.get('opponent') or 'Not entered',m['match_format'],m['result'],m['scoring_format'])
+            for m in sorted(matches,key=lambda x:x['match_date'],reverse=True)],scrollable=True)
+    else:st.info('No matches recorded yet. Start with a new match below.')
+    options=['New match']+[m['id'] for m in sorted(matches,key=lambda x:x['match_date'],reverse=True)]
+    chosen_match=st.selectbox('Create or edit a match',options,format_func=lambda x:'New match' if x=='New match' else
+        f"{match_map[x]['match_date']} | {match_map[x].get('opponent') or 'Opponent not entered'} | {match_map[x]['result']}")
+    m=match_map.get(chosen_match,{})
+    current_obs=[o for o in observations if o['match_id']==chosen_match]
+    ratings=['Not Rated','Below Expectations','Met Expectations','Above Expectations']
+    rating_to_int={'Not Rated':None,'Below Expectations':1,'Met Expectations':2,'Above Expectations':3}
+    int_to_rating={v:k for k,v in rating_to_int.items()}
+    competency_options={f"{c['domain']} | {c['competency']}":c['competency_id'] for c in competencies}
+    id_to_label={v:k for k,v in competency_options.items()}
+    default_obs=[{'Competency':id_to_label.get(o['competency_id'],''),
+                  'Type':o['observation_type'],'Observation':o.get('observation',''),
+                  'Priority':o['priority']} for o in current_obs]
+    if not default_obs:default_obs=[{'Competency':'','Type':'Needs Improvement','Observation':'','Priority':'Medium'}]
+    with st.form(f'match_form_{chosen_match}'):
+        with st.expander('1. Match information',expanded=True):
+            c1,c2=st.columns(2)
+            with c1:
+                match_date=st.date_input('Match date',value=date.fromisoformat(m['match_date']) if m else date.today())
+                opponent=st.text_input('Opponent / opposing team (optional)',value=m.get('opponent',''))
+                match_format=st.selectbox('Format',['Singles','Doubles'],index=['Singles','Doubles'].index(m.get('match_format','Singles')))
+                match_type=st.selectbox('Match type',['Social','Club','Tournament','League','Coaching','Other'],index=['Social','Club','Tournament','League','Coaching','Other'].index(m.get('match_type','Social')))
+            with c2:
+                surface=st.selectbox('Surface',['Not specified','Hard','Grass','Clay','Synthetic','Other'],index=['Not specified','Hard','Grass','Clay','Synthetic','Other'].index(m.get('surface') or 'Not specified'))
+                venue=st.text_input('Venue (optional)',value=m.get('venue',''))
+                partner=st.text_input('Doubles partner (optional)',value=m.get('partner',''))
+        with st.expander('2. Match result and flexible scoring',expanded=True):
+            score_formats=['Standard sets','Short sets','Match tiebreak','Timed match','Other / custom']
+            score_format=st.selectbox('Scoring format',score_formats,index=score_formats.index(m.get('scoring_format','Standard sets')))
+            results=['Win','Loss','Draw','Retired','Unfinished']
+            result=st.selectbox('Result',results,index=results.index(m.get('result','Win')))
+            st.caption('Scores are optional free-text entries, so you can enter 6-4, 4-3(7-5), 10-8, or your own format.')
+            sc=st.columns(4)
+            set1=sc[0].text_input('Set 1',value=m.get('set1',''))
+            set2=sc[1].text_input('Set 2',value=m.get('set2',''))
+            set3=sc[2].text_input('Set 3',value=m.get('set3',''))
+            mtb=sc[3].text_input('Match tiebreak',value=m.get('match_tiebreak',''))
+            duration=st.number_input('Duration (minutes, 0 if unknown)',min_value=0,max_value=1000,value=int(m.get('duration_minutes') or 0))
+            result_notes=st.text_area('Scoring / result notes',value=m.get('result_notes',''))
+        with st.expander('3. Match performance',expanded=True):
+            st.caption('Relative to your normal standard. Not Rated is the default and does not affect monthly competency ratings.')
+            technical=st.selectbox('Technical execution',ratings,index=ratings.index(int_to_rating.get(m.get('technical'),'Not Rated')))
+            tactical=st.selectbox('Tactical decision-making',ratings,index=ratings.index(int_to_rating.get(m.get('tactical'),'Not Rated')))
+            mental=st.selectbox('Mental performance',ratings,index=ratings.index(int_to_rating.get(m.get('mental'),'Not Rated')))
+        with st.expander('4. Match reflection'):
+            went_well=st.text_area('What went well?',value=m.get('went_well',''))
+            needs_work=st.text_area('What needs improvement?',value=m.get('needs_work',''))
+            turning_point=st.text_area('Key turning point',value=m.get('turning_point',''))
+            lessons=st.text_area('Lessons learned',value=m.get('lessons',''))
+            next_focus=st.text_area('Next match focus',value=m.get('next_focus',''))
+        with st.expander('5. Competency connections',expanded=True):
+            st.caption('Add or remove rows freely. Select a competency, type, observation and priority. Blank rows are ignored.')
+            edited=st.data_editor(pd.DataFrame(default_obs),num_rows='dynamic',hide_index=True,
+                key=f'observations_{chosen_match}',use_container_width=True,
+                column_config={
+                    'Competency':st.column_config.SelectboxColumn('Competency',options=['']+list(competency_options)),
+                    'Type':st.column_config.SelectboxColumn('Type',options=['Strength','Needs Improvement']),
+                    'Observation':st.column_config.TextColumn('Observation'),
+                    'Priority':st.column_config.SelectboxColumn('Priority',options=['Low','Medium','High'])})
+        st.subheader('6. Review and save')
+        st.caption('Check the match details above, then save. Existing matches can be reopened and edited from Match history.')
+        submitted=st.form_submit_button('Save match',type='primary')
+    if submitted:
+        valid_obs=[]
+        errors=[]
+        for rownum,(_,row) in enumerate(edited.fillna('').iterrows(),start=1):
+            label=str(row['Competency']).strip()
+            if not label:
+                if any(str(row[c]).strip() for c in ['Observation']):errors.append(f'Observation row {rownum}: choose a competency.')
+                continue
+            if label not in competency_options:errors.append(f'Observation row {rownum}: invalid competency.');continue
+            if row['Type'] not in ('Strength','Needs Improvement') or row['Priority'] not in ('Low','Medium','High'):
+                errors.append(f'Observation row {rownum}: choose a type and priority.');continue
+            valid_obs.append({'id':str(uuid.uuid4()),'match_id':chosen_match if chosen_match!='New match' else '',
+                'competency_id':competency_options[label],'observation_type':row['Type'],
+                'observation':str(row['Observation']).strip(),'priority':row['Priority']})
+        if errors:
+            for error in errors:st.error(error)
+        else:
+            match_id=chosen_match if chosen_match!='New match' else str(uuid.uuid4())
+            record={'id':match_id,'player_id':pid,'match_date':match_date.isoformat(),
+                'opponent':opponent.strip(),'match_format':match_format,'match_type':match_type,
+                'surface':'' if surface=='Not specified' else surface,'venue':venue.strip(),
+                'partner':partner.strip(),'scoring_format':score_format,'result':result,
+                'set1':set1.strip(),'set2':set2.strip(),'set3':set3.strip(),
+                'match_tiebreak':mtb.strip(),'duration_minutes':duration or None,
+                'result_notes':result_notes.strip(),'technical':rating_to_int[technical],
+                'tactical':rating_to_int[tactical],'mental':rating_to_int[mental],
+                'went_well':went_well.strip(),'needs_work':needs_work.strip(),
+                'turning_point':turning_point.strip(),'lessons':lessons.strip(),'next_focus':next_focus.strip()}
+            for o in valid_obs:o['match_id']=match_id
+            try:
+                if cloud_ready:
+                    cloud_request('tm_matches','POST',params={'on_conflict':'id'},body=record)
+                    # Replacing observations after the parent match is saved.
+                    if chosen_match!='New match':
+                        cloud_request('tm_match_observations','DELETE',params={'match_id':f'eq.{match_id}'})
+                    if valid_obs:cloud_request('tm_match_observations','POST',body=valid_obs)
+                else:
+                    st.session_state.test_matches[match_id]=record
+                    st.session_state.test_match_observations={k:v for k,v in st.session_state.test_match_observations.items() if v['match_id']!=match_id}
+                    st.session_state.test_match_observations.update({o['id']:o for o in valid_obs})
+            except RuntimeError as exc:
+                st.error(f'Match save incomplete: {exc}. Check Supabase before retrying.')
+            else:
+                st.success('Match saved permanently.' if cloud_ready else 'Match saved for this session only.')
+                st.rerun()
+
 elif page=='Development Dashboard':
     st.title('📈 Development Dashboard')
-    player_banner()
     st.write('Your latest saved assessment, development priorities and progress against your playing-level benchmark.')
     try:competencies=load_competencies()
     except (OSError,UnicodeError):
@@ -388,8 +495,7 @@ elif page=='Development Dashboard':
     if not months:
         st.info('No assessment ratings saved yet. Complete and save some ratings in Competency Assessment to activate the dashboard.')
     else:
-        st.markdown('#### Assessment Month')
-        chosen=st.selectbox('Assessment month',months,index=len(months)-1,format_func=month_label,label_visibility='collapsed')
+        chosen=st.selectbox('Assessment month',months,index=len(months)-1,format_func=month_label)
         ratings=saved[chosen]
         domains,overall,count=averages(competencies,ratings)
         assessed_level=profile['level']
@@ -397,12 +503,11 @@ elif page=='Development Dashboard':
         complete=count==len(competencies)
         recommended=('Beginner' if overall<2.5 else 'Advanced' if overall>4.5 else 'Intermediate') if overall is not None and complete else None
         st.caption(f'Player: {profile["name"] or "Test player"}  |  Assessment: {month_label(chosen)}')
-        with st.container(key='dashboard-metrics'):
-            cols=st.columns(4)
-            cols[0].metric('Overall Rating',fmt(overall))
-            cols[1].metric('Player Assessed Level',assessed_level)
-            cols[2].metric('Recommended Level',recommended or 'Pending')
-            cols[3].metric('Competencies Rated',f'{count}/{len(competencies)}')
+        cols=st.columns(4)
+        cols[0].metric('Overall Rating',fmt(overall))
+        cols[1].metric('Player Assessed Level',assessed_level)
+        cols[2].metric('Recommended Level',recommended or 'Pending')
+        cols[3].metric('Competencies Rated',f'{count}/{len(competencies)}')
         if not complete:
             st.warning('This assessment is incomplete. A Recommended Level will appear once all 42 competencies have ratings. Domain scores shown below are provisional.')
         else:
@@ -413,7 +518,7 @@ elif page=='Development Dashboard':
         for domain,value in domains.items():
             gap=value-benchmark if value is not None else None
             domain_rows.append((domain,fmt(value),fmt(benchmark),fmt(gap,signed=True)))
-        blue_table(['Development Domain','Rating','Benchmark','Gap'],domain_rows,numeric_columns=(1,2,3),gap_column=3)
+        blue_table(['Development Domain','Rating','Benchmark','Gap'],domain_rows,numeric_columns=(1,2,3))
         labels=list(domains)
         scores=[domains[d] for d in labels]
         if any(value is not None for value in scores):
@@ -468,4 +573,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.6.4 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.6 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
