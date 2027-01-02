@@ -1,4 +1,4 @@
-"""TennisMatrix 0.8.4: Read-only Drill Library with development priority filter."""
+"""TennisMatrix 0.8.5: Read-only Drill Library with development priority filter."""
 import csv
 import html
 import json
@@ -24,7 +24,7 @@ div[data-testid='stForm'] hr{margin:.25rem 0;border-color:#d7e2dc}
 .tm-table-wrap{width:100%;overflow-x:auto;margin:.65rem 0 1.25rem}
 .tm-table-wrap.scrollable{max-height:390px;overflow:auto;border:1px solid #dbe8ef;border-radius:8px}
 .tm-table-wrap.scrollable thead th{position:sticky;top:0;z-index:1}
-.tm-table-wrap.five-rows{max-height:255px}
+.tm-table-wrap.five-rows{height:255px;max-height:255px;overflow-y:auto}
 /* Blue-on-blue section headings within the Match Journal form. */
 div[data-testid="stForm"] div[data-testid="stExpander"] summary{background:#cde9f9;border-radius:7px;color:#163b55;font-weight:700}
 div[data-testid="stForm"] div[data-testid="stExpander"] summary p{color:#163b55;font-weight:700}
@@ -193,7 +193,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Match History','Training Planner','Drill Library'])
-    st.caption('Version 0.8.4 · Cloud storage' if cloud_ready else 'Version 0.8.4 · Test mode (temporary)')
+    st.caption('Version 0.8.5 · Cloud storage' if cloud_ready else 'Version 0.8.5 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -375,6 +375,7 @@ elif page=='Assessment History':
                     st.warning('At least one month is incomplete. Comparisons may reflect different sets of rated competencies.')
                 comparison=[]
                 for c in competencies:
+                    if compare_domain!='All Domains' and c['domain']!=compare_domain:continue
                     a=saved[earlier].get(c['competency_id'])
                     b=saved[later].get(c['competency_id'])
                     comparison.append((c['domain'],c['competency'],a,b,
@@ -386,7 +387,7 @@ elif page=='Assessment History':
                     (d,fmt(old_scores[d]),fmt(new_scores[d]),
                      fmt(new_scores[d]-old_scores[d],signed=True)
                      if old_scores[d] is not None and new_scores[d] is not None else '—')
-                    for d in old_scores],numeric_columns=(1,2,3))
+                    for d in old_scores if compare_domain=='All Domains' or d==compare_domain],numeric_columns=(1,2,3))
             st.subheader('Overall progress over time')
             trend=[]
             for m in months:
@@ -821,4 +822,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.8.4 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.8.5 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
