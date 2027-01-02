@@ -1,4 +1,4 @@
-"""TennisMatrix 0.8.3: Read-only Drill Library with development priority filter."""
+"""TennisMatrix 0.8.4: Read-only Drill Library with development priority filter."""
 import csv
 import html
 import json
@@ -193,7 +193,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Match History','Training Planner','Drill Library'])
-    st.caption('Version 0.8.3 · Cloud storage' if cloud_ready else 'Version 0.8.3 · Test mode (temporary)')
+    st.caption('Version 0.8.4 · Cloud storage' if cloud_ready else 'Version 0.8.4 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -341,20 +341,29 @@ elif page=='Assessment History':
             summary.append((month_label(m),str(count),fmt(overall),
                             'Complete' if count==len(competencies) else 'Partial'))
         st.subheader('Saved monthly assessments')
-        blue_table(['Month','Competencies Rated','Overall Average','Status'],summary,numeric_columns=(1,2))
+        blue_table(['Month','Competencies Rated','Overall Average','Status'],list(reversed(summary)),numeric_columns=(1,2),scrollable=True,five_rows=True)
         selected_month=st.selectbox('Review month',months,index=len(months)-1,format_func=month_label)
         domain_scores,overall,count=averages(competencies,saved[selected_month])
         st.write(f'**{month_label(selected_month)}:** {count} of {len(competencies)} competencies rated')
-        blue_table(['Domain','Average'],[(d,fmt(v)) for d,v in domain_scores.items()],numeric_columns=(1,))
+        domain_items=list(domain_scores.items())
+        paired=[]
+        for i in range(0,len(domain_items),2):
+            left_domain,left_rating=domain_items[i]
+            right_domain,right_rating=domain_items[i+1] if i+1<len(domain_items) else ('',None)
+            paired.append((left_domain,fmt(left_rating),right_domain,fmt(right_rating) if right_domain else ''))
+        blue_table(['Development Domain','Average','Development Domain','Average'],paired,numeric_columns=(1,3))
+        domain_options=['All Domains']+list(domain_scores)
         st.subheader('Individual ratings for selected month')
+        individual_domain=st.selectbox('Filter Individual Ratings by Domain',domain_options,key='individual_history_domain')
         blue_table(['Domain','Competency','Rating'],[
             (c['domain'],c['competency'],saved[selected_month].get(c['competency_id']))
-            for c in competencies],numeric_columns=(2,),scrollable=True)
+            for c in competencies if individual_domain=='All Domains' or c['domain']==individual_domain],numeric_columns=(2,),scrollable=True)
         if len(months)>=2:
             st.subheader('Compare two months')
             left,right=st.columns(2)
             with left:earlier=st.selectbox('Earlier month',months,index=0,format_func=month_label)
             with right:later=st.selectbox('Later month',months,index=len(months)-1,format_func=month_label)
+            compare_domain=st.selectbox('Filter Compare Two Months by Domain',domain_options,key='compare_history_domain')
             if earlier>=later:
                 st.info('Select an earlier month on the left and a later month on the right.')
             else:
@@ -812,4 +821,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.8.3 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.8.4 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
