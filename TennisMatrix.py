@@ -1,4 +1,4 @@
-"""TennisMatrix 0.9A.2: Read-only Drill Library with development priority filter."""
+"""TennisMatrix 0.9B: Read-only Drill Library with development priority filter."""
 import csv
 import html
 import json
@@ -36,8 +36,6 @@ div[data-testid="stForm"] div[data-testid="stExpander"] summary p{color:#163b55;
 .tm-table .total{font-weight:700;background:#e0f0fb}
 .tm-table td.gap-positive{color:#18743c;font-weight:700}
 .tm-table td.gap-negative{color:#c62828;font-weight:700}
-.tm-table td.status-scheduled{color:#18743c;font-weight:700}
-.tm-table td.status-unscheduled{color:#c62828;font-weight:700}
 .st-key-dashboard-metrics [data-testid="stMetricValue"]{font-weight:800}
 .tm-player-banner{background:#d8eefb;border:1px solid #a4d0e8;border-radius:9px;color:#174765;padding:.8rem 1rem;margin:.35rem 0 1.1rem;font-size:1rem}
 </style>""",unsafe_allow_html=True)
@@ -138,7 +136,7 @@ def fmt(value,decimal=2,signed=False):
     if value is None:return '—'
     return f'{value:+.{decimal}f}' if signed else f'{value:.{decimal}f}'
 
-def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,bold_first=0,gap_column=None,five_rows=False,status_column=None):
+def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,bold_first=0,gap_column=None,five_rows=False):
     """Readable light-blue headers and right-aligned numeric columns."""
     esc=lambda value:html.escape(str(value)) if value is not None else '—'
     head=''.join(f'<th class="{"num" if i in numeric_columns else ""}">{esc(h)}</th>' for i,h in enumerate(headers))
@@ -148,9 +146,6 @@ def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,
         cells=[]
         for i,v in enumerate(row):
             classes=['num'] if i in numeric_columns else []
-            if i==status_column:
-                if v=='Scheduled':classes.append('status-scheduled')
-                elif v in ('Not Scheduled','No matching drill'):classes.append('status-unscheduled')
             if i==gap_column:
                 try:
                     gap=float(v)
@@ -198,7 +193,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Match History','Training Planner','Drill Library'])
-    st.caption('Version 0.9A.2 · Cloud storage' if cloud_ready else 'Version 0.9A.2 · Test mode (temporary)')
+    st.caption('Version 0.9B · Cloud storage' if cloud_ready else 'Version 0.9B · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -825,7 +820,7 @@ elif page=='Development Dashboard':
 elif page=='Training Planner':
     st.title('⏱️ Training Planner')
     player_banner()
-    st.caption('Version 0.9A.2: preview suggested training sessions. Plans are not saved yet.')
+    st.caption('Version 0.9B: preview suggested training sessions. Plans are not saved yet.')
     try:
         competencies=load_competencies()
         drills=load_drills()
@@ -902,76 +897,135 @@ elif page=='Training Planner':
     else:
         chosen=st.multiselect('Choose training competencies',list(labels),default=proposed if focus=='Assisted' else [],key='planner_focus')
     st.markdown('<div class="tm-player-banner"><strong>3. Suggested Training Session</strong></div>',unsafe_allow_html=True)
-    warmup=cooldown=5
-    available=max(0,duration-warmup-cooldown)
-    st.caption(f'{duration}-minute session: {warmup} min warm-up + {available} min development + {cooldown} min cool-down.')
     level=profile.get('level','Intermediate')
-    # Preserve the order of selected competencies, including unscheduled ones.
-    recommendations=[]
-    for label in chosen:
+    warmup=cooldown=5
+    available=duration-warmup-cooldown
+    st.caption(f'{duration} minutes total: 5 warm-up + {available} development + 5 cool-down.')
+    # Build one initial recommendation per selected competency, in priority order.
+    def drill_uid(d):
+        return (d['Skill Key'],d['Level'],d['Drill ID'])
+    def drill_minutes(d):
+        try:
+            n=float(d['Minutes'])
+            return int(n) if n>0 and n.is_integer() else None
+        except (ValueError,TypeError):return None
+    def matching_drills(label,match_intensity=True):
         c=labels[label]
-        skill_key=f"{c['domain']}|{c['competency']}"
-        candidates=[]
-        for drill in drills:
-            if drill['Skill Key']!=skill_key or drill['Level']!=level or drill['Intensity'] not in ('',intensity):
-                continue
-            try:
-                minutes=float(drill['Minutes'])
-            except (TypeError,ValueError):
-                continue
-            if minutes<=0 or not minutes.is_integer():continue
-            candidates.append((drill,int(minutes)))
-        # Use the library's established drill order, not the shortest duration.
+        key=f"{c['domain']}|{c['competency']}"
+        return [d for d in drills if d['Skill Key']==key and d['Level']==level
+                and (not match_intensity or d['Intensity'] in ('',intensity)) and drill_minutes(d)]
+    original=[]
+    for label in chosen:
+        candidates=matching_drills(label)
         if candidates:
-            drill,minutes=candidates[0]
-            recommendations.append({'label':label,'drill':drill,'minutes':minutes})
+            d=candidates[0]
+            original.append({'key':str(uuid.uuid5(uuid.NAMESPACE_URL,'original:'+label)),
+                             'label':label,'uid':drill_uid(d),'minutes':drill_minutes(d),
+                             'included':False})
         else:
-            recommendations.append({'label':label,'drill':None,'minutes':0})
-    remaining=available
-    scheduled=0
-    rows=[('Warm-up','Standard warm-up','—','5','5','Scheduled')]
-    for item in recommendations:
-        drill=item['drill']
-        minutes=item['minutes']
-        allocation=minutes if drill is not None and minutes<=remaining else 0
-        if allocation:
-            remaining-=allocation
-            scheduled+=1
-        status=('No matching drill' if drill is None else 'Scheduled' if allocation else 'Not Scheduled')
-        rows.append((item['label'],drill['Session Block'] if drill else '—',
-                     drill['Drill Name'] if drill else 'No matching drill available',
-                     str(minutes) if drill else '—',str(allocation),status))
-    rows.append(('Cool-down','Standard cool-down','—','5','5','Scheduled'))
-    # Colour statuses in the same blue table style used elsewhere.
-    blue_table(['Activity / Competency','Session Block','Drill','Recommended Minutes','Allocated Minutes','Status'],
-               rows,numeric_columns=(3,4),status_column=5)
-    st.markdown(f'**Training coverage: {scheduled} of {len(chosen)} selected competencies scheduled**'
-                if chosen else '**Training coverage: 0 competencies selected**')
-    blue_table(['Session Summary','Minutes / Count'],[
-        ('Requested session duration',str(duration)),
-        ('Warm-up and cool-down',str(warmup+cooldown)),
-        ('Scheduled development drills',str(available-remaining)),
-        ('Unallocated time',str(remaining)),
-        ('Unscheduled recommended drills',str(sum(item['drill'] is not None and item['minutes']>0 for item in recommendations)-scheduled))],numeric_columns=(1,))
-    unscheduled=[item for item in recommendations if item['drill'] is not None and
-                 not any(row[0]==item['label'] and row[5]=='Scheduled' for row in rows)]
-    if unscheduled:
-        next_drill=unscheduled[0]
-        extra_next=max(0,next_drill['minutes']-remaining)
-        total_required=warmup+cooldown+sum(item['minutes'] for item in recommendations if item['drill'] is not None)
-        st.info(f"To include the next recommended drill ({next_drill['label']}), extend your session by {extra_next} minutes. "
-                f'To include all recommended drills, allow {total_required} minutes in total '
-                f'({max(0,total_required-duration)} additional minutes).')
-    elif not chosen:
-        st.info('Choose at least one competency to see recommended drills.')
-    if remaining:
-        st.caption(f'{remaining} development minutes remain available. Drill durations have not been shortened.')
-    for i,item in enumerate(recommendations,1):
-        drill=item['drill']
-        if drill is None:continue
-        with st.expander(f"{i}. {drill['Drill Name']} ({item['minutes']} min recommended)"):
-            blue_table(['How to Run the Drill','Success Measure'],[
-                (drill['Drill Description'] or 'Not specified',drill['Success Measure'] or 'Not specified')])
+            original.append({'key':str(uuid.uuid5(uuid.NAMESPACE_URL,'missing:'+label)),
+                             'label':label,'uid':None,'minutes':0,'included':False})
+    # Apply the 0.9A.2 priority-first allocation to the initial proposal.
+    free=available
+    for item in original:
+        if item['uid'] and item['minutes']<=free:
+            item['included']=True
+            free-=item['minutes']
+    def signature():
+        return (tuple(chosen),level,intensity,duration,focus)
+    if st.session_state.get('planner_09b_signature')!=signature():
+        for widget_key in list(st.session_state):
+            if widget_key.startswith(('planner_include_','planner_minutes_','planner_replace_')):
+                del st.session_state[widget_key]
+        st.session_state.planner_09b_signature=signature()
+        st.session_state.planner_09b_items=[dict(x) for x in original]
+    items=st.session_state.planner_09b_items
+    lookup={drill_uid(d):d for d in drills}
+    def show_plan(rows,editable=False):
+        allocated=sum(x['minutes'] for x in rows if x['included'] and x['uid'])
+        output=[('Warm-up','Standard warm-up','5','5','Scheduled')]
+        for x in rows:
+            d=lookup.get(x['uid'])
+            rec=drill_minutes(d) if d else 0
+            alloc=x['minutes'] if x['included'] and d else 0
+            status='Scheduled' if alloc else ('No matching drill' if d is None else 'Not Scheduled')
+            output.append((x['label'],d['Drill Name'] if d else 'No matching drill available',str(rec) if d else '—',str(alloc),status))
+        output.append(('Cool-down','Standard cool-down','5','5','Scheduled'))
+        blue_table(['Activity / Competency','Drill','Recommended','Allocated','Status'],output,numeric_columns=(2,3))
+        remaining=available-allocated
+        st.write(f'**Development allocation:** {allocated} / {available} minutes. '
+                 f'**Coverage:** {sum(x["included"] and x["uid"] is not None for x in rows)} of {len(rows)} competencies/drills.')
+        if remaining<0:st.error(f'Session exceeds the selected duration by {-remaining} minutes. Remove or shorten drills, or extend the session.')
+        elif remaining>0:st.info(f'{remaining} development minutes remain unallocated.')
+        excluded=[x for x in rows if x['uid'] and not x['included']]
+        if excluded:
+            extra=max(0,excluded[0]['minutes']-max(0,remaining))
+            total=10+sum(x['minutes'] for x in rows if x['uid'])
+            st.caption(f'To include the next recommended drill, extend by {extra} minutes. '
+                       f'To include all listed drills at their allocated durations, allow {total} minutes in total.')
+        return remaining
+    show_plan(original)
+    st.markdown('<div class="tm-player-banner"><strong>4. Customise Your Training Plan</strong></div>',unsafe_allow_html=True)
+    st.caption('Changes stay in this browser session only. Warm-up and cool-down always remain at five minutes.')
+    if st.button('Reset to original recommendations',key='planner_reset'):
+        for widget_key in list(st.session_state):
+            if widget_key.startswith(('planner_include_','planner_minutes_','planner_replace_')):
+                del st.session_state[widget_key]
+        st.session_state.planner_09b_items=[dict(x) for x in original]
+        st.rerun()
+    # Use explicit controls to keep selection, duration and ordering predictable.
+    for i,item in enumerate(items):
+        d=lookup.get(item['uid'])
+        with st.container(border=True):
+            st.markdown(f'**{i+1}. {item["label"]}**')
+            if d:
+                st.caption(f"Recommended: {d['Drill Name']} ({drill_minutes(d)} minutes)")
+            else:st.warning('No matching drill currently available.')
+            choices=matching_drills(item['label']) if item['label'] in labels else []
+            if d and drill_uid(d) not in {drill_uid(x) for x in choices}:choices=[d]+choices
+            if choices:
+                keys=[drill_uid(x) for x in choices]
+                chosen_uid=st.selectbox('Replace drill',keys,index=keys.index(item['uid']) if item['uid'] in keys else 0,
+                    format_func=lambda uid:lookup[uid]['Drill Name'],key=f'planner_replace_{item["key"]}')
+                if chosen_uid!=item['uid']:
+                    item['uid']=chosen_uid
+                    item['minutes']=drill_minutes(lookup[chosen_uid])
+                    st.rerun()
+            c1,c2,c3,c4=st.columns([1,1,1,1])
+            include=c1.checkbox('Include',value=item['included'],key=f'planner_include_{item["key"]}')
+            minutes=c2.number_input('Minutes',min_value=0,max_value=240,value=int(item['minutes']),step=5,key=f'planner_minutes_{item["key"]}')
+            item['included']=include
+            item['minutes']=int(minutes)
+            if c3.button('Move up',disabled=i==0,key=f'planner_up_{item["key"]}'):
+                items[i-1],items[i]=items[i],items[i-1];st.rerun()
+            if c4.button('Move down',disabled=i==len(items)-1,key=f'planner_down_{item["key"]}'):
+                items[i+1],items[i]=items[i],items[i+1];st.rerun()
+            if st.button('Remove drill',key=f'planner_remove_{item["key"]}'):
+                items.pop(i);st.rerun()
+            if d and item['minutes']!=drill_minutes(d):
+                st.caption('Modified duration: the original success measure may need adjusting.')
+    st.markdown('**Add another drill**')
+    add_level=st.selectbox('Add drill level',[level],key='planner_add_level')
+    add_candidates=[d for d in drills if d['Level']==add_level and d['Intensity'] in ('',intensity) and drill_minutes(d)]
+    add_candidates.sort(key=lambda d:(d['Domain'],d['Skill'],d['Drill Name']))
+    if add_candidates:
+        add_keys=list(dict.fromkeys(drill_uid(d) for d in add_candidates))
+        add_uid=st.selectbox('Select a drill to add',add_keys,
+            format_func=lambda uid:f"{lookup[uid]['Skill']} | {lookup[uid]['Drill Name']} ({drill_minutes(lookup[uid])} min)",key='planner_add_choice')
+        if st.button('Add drill to plan',key='planner_add_button'):
+            d=lookup[add_uid]
+            items.append({'key':str(uuid.uuid4()),'label':f"{d['Domain']} | {d['Skill']}",
+                          'uid':add_uid,'minutes':drill_minutes(d),'included':True})
+            st.rerun()
+    else:st.info('No additional drills match the playing level and intensity.')
+    st.markdown('#### Customised session summary')
+    show_plan(items,editable=True)
+    for i,item in enumerate(items,1):
+        d=lookup.get(item['uid'])
+        if d:
+            with st.expander(f"{i}. {d['Drill Name']} | {item['minutes']} allocated minutes"):
+                blue_table(['How to Run the Drill','Success Measure'],[
+                    (d['Drill Description'] or 'Not specified',d['Success Measure'] or 'Not specified')])
     st.caption('Preview only: no training plan has been written to Supabase. Editing, saving and completion tracking are planned for later phases.')
 
 else:
@@ -979,4 +1033,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.9A.2 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.9B · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
