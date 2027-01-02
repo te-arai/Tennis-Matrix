@@ -1,4 +1,4 @@
-"""TennisMatrix 0.9A: Read-only Drill Library with development priority filter."""
+"""TennisMatrix 0.9A.1: Read-only Drill Library with development priority filter."""
 import csv
 import html
 import json
@@ -193,7 +193,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Match History','Training Planner','Drill Library'])
-    st.caption('Version 0.9A · Cloud storage' if cloud_ready else 'Version 0.9A · Test mode (temporary)')
+    st.caption('Version 0.9A.1 · Cloud storage' if cloud_ready else 'Version 0.9A.1 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -820,7 +820,7 @@ elif page=='Development Dashboard':
 elif page=='Training Planner':
     st.title('⏱️ Training Planner')
     player_banner()
-    st.caption('Version 0.9A: preview suggested training sessions. Plans are not saved yet.')
+    st.caption('Version 0.9A.1: preview suggested training sessions. Plans are not saved yet.')
     try:
         competencies=load_competencies()
         drills=load_drills()
@@ -861,15 +861,36 @@ elif page=='Training Planner':
         for o in st.session_state.get('test_match_observations',{}).values():
             if o.get('match_id') in match_ids and o.get('observation_type')=='Needs Improvement':
                 cid=o['competency_id'];match_counts[cid]=match_counts.get(cid,0)+{'Low':1,'Medium':2,'High':3}.get(o.get('priority'),1)
-    # Rank assessed weaknesses first, using match observations as an additional signal.
-    ranked=sorted(competencies,key=lambda c:(-(6-scores[c['competency_id']] if c['competency_id'] in scores else 0)-min(match_counts.get(c['competency_id'],0),6),c['domain'],c['competency']))
-    suggested=[c for c in ranked if c['competency_id'] in scores or c['competency_id'] in match_counts][:5]
+    # Reserve places for match-observed weaknesses and assessment priorities.
+    by_id={c['competency_id']:c for c in competencies}
+    match_ranked=sorted((by_id[cid] for cid in match_counts if cid in by_id),
+                        key=lambda c:(-match_counts[c['competency_id']],c['domain'],c['competency']))
+    assessment_ranked=sorted((by_id[cid] for cid in scores if cid in by_id),
+                             key=lambda c:(scores[c['competency_id']],c['domain'],c['competency']))
+    suggested=[]
+    def add_priority(c):
+        if c not in suggested:suggested.append(c)
+    for c in match_ranked[:3]:add_priority(c)
+    for c in assessment_ranked[:2]:add_priority(c)
+    for c in match_ranked+assessment_ranked:
+        if len(suggested)>=5:break
+        add_priority(c)
     labels={f"{c['domain']} | {c['competency']}":c for c in competencies}
     proposed=[f"{c['domain']} | {c['competency']}" for c in suggested]
     if suggested:
-        blue_table(['Suggested competency','Assessment rating','Match weakness score'],[(f"{c['domain']} | {c['competency']}",scores.get(c['competency_id'],'—'),match_counts.get(c['competency_id'],0)) for c in suggested],numeric_columns=(1,2))
-        st.caption('Suggestions prioritise low assessment ratings and repeated match weaknesses. This is a transparent starting heuristic, not a validated coaching score.')
-    else:st.info('No assessment or match weaknesses recorded. Select competencies manually to start.')
+        blue_table(['Suggested competency','Assessment rating','Match weakness score','Source'],[
+            (f"{c['domain']} | {c['competency']}",scores.get(c['competency_id'],'—'),
+             match_counts.get(c['competency_id'],0),
+             'Assessment + Match Journal' if c['competency_id'] in scores and c['competency_id'] in match_counts
+             else 'Match Journal' if c['competency_id'] in match_counts else 'Assessment')
+            for c in suggested],numeric_columns=(1,2))
+        st.caption('Up to three places are reserved for match weaknesses and two for low assessment ratings; duplicates are combined. Match weakness score weights Low=1, Medium=2, High=3 per observation.')
+    if match_counts:
+        st.caption(f'Match Journal weaknesses found: {len(match_counts)} competencies. Most frequent/important: '+
+                   ', '.join(f"{c['competency']} ({match_counts[c['competency_id']]})" for c in match_ranked[:3]))
+    else:
+        st.caption('No linked Match Journal weaknesses were found for this player. Check that observations are saved as Needs Improvement.')
+    if not suggested:st.info('No assessment or match weaknesses recorded. Select competencies manually to start.')
     if focus=='Automatic':
         chosen=proposed
         st.write('**Automatically selected focus:** '+(', '.join(chosen) if chosen else 'None available'))
@@ -914,4 +935,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.9A · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.9A.1 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
