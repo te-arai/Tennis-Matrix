@@ -1,4 +1,4 @@
-"""TennisMatrix 0.8.5: Read-only Drill Library with development priority filter."""
+"""TennisMatrix 0.9A: Read-only Drill Library with development priority filter."""
 import csv
 import html
 import json
@@ -193,7 +193,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Match History','Training Planner','Drill Library'])
-    st.caption('Version 0.8.5 · Cloud storage' if cloud_ready else 'Version 0.8.5 · Test mode (temporary)')
+    st.caption('Version 0.9A · Cloud storage' if cloud_ready else 'Version 0.9A · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -205,7 +205,7 @@ if page=='Home':
               ('📈 Development Dashboard','See current performance, benchmarks and priorities.'),
               ('🎾 Match Journal','Record and reflect on your matches.'),
               ('📚 Match History','Review your results and match performance.'),
-              ('⏱️ Training Planner','Coming soon.'),
+              ('⏱️ Training Planner','Create a personalised training session preview.'),
               ('📚 Drill Library','Search exercises for your development needs.')]
     for i in range(0,len(features),2):
         cols=st.columns(2)
@@ -817,9 +817,101 @@ elif page=='Development Dashboard':
         else:
             st.info('Save another monthly assessment to see a progress chart.')
 
+elif page=='Training Planner':
+    st.title('⏱️ Training Planner')
+    player_banner()
+    st.caption('Version 0.9A: preview suggested training sessions. Plans are not saved yet.')
+    try:
+        competencies=load_competencies()
+        drills=load_drills()
+    except (OSError,ValueError,UnicodeError) as exc:
+        st.error(f'Cannot load training reference data: {exc}');st.stop()
+    profile=st.session_state.profile
+    pid=profile['player_id']
+    st.markdown('<div class="tm-player-banner"><strong>1. Training Preferences</strong></div>',unsafe_allow_html=True)
+    a,b,c=st.columns(3)
+    session_date=a.date_input('Session date',value=date.today())
+    duration=b.selectbox('Session duration (minutes)',[30,45,60,90],index=2)
+    focus=c.selectbox('Training Focus',['Assisted','Automatic','Manual'])
+    a,b=st.columns(2)
+    intensity=a.selectbox('Training intensity',['Low','Medium','High'],index=1)
+    training_format=b.selectbox('Training format',['Individual','Partner','Group'])
+    st.markdown('<div class="tm-player-banner"><strong>2. Development Priorities</strong></div>',unsafe_allow_html=True)
+    saved={month:ratings for (player,month),ratings in st.session_state.assessments.items() if player==pid and ratings}
+    scores={}
+    if saved:
+        latest=max(saved)
+        for c in competencies:
+            v=saved[latest].get(c['competency_id'])
+            if v is not None:scores[c['competency_id']]=int(v)
+    match_counts={}
+    if cloud_ready:
+        try:
+            matches=cloud_request('tm_matches',params={'select':'id','player_id':f'eq.{pid}'})
+            if matches:
+                ids=','.join(m['id'] for m in matches)
+                obs=cloud_request('tm_match_observations',params={'select':'competency_id,observation_type,priority','match_id':f'in.({ids})'})
+                for o in obs:
+                    if o['observation_type']=='Needs Improvement':
+                        cid=o['competency_id']
+                        match_counts[cid]=match_counts.get(cid,0)+{'Low':1,'Medium':2,'High':3}.get(o.get('priority'),1)
+        except RuntimeError as exc:st.warning(f'Match observations unavailable: {exc}')
+    else:
+        match_ids={m['id'] for m in st.session_state.get('test_matches',{}).values() if m.get('player_id')==pid}
+        for o in st.session_state.get('test_match_observations',{}).values():
+            if o.get('match_id') in match_ids and o.get('observation_type')=='Needs Improvement':
+                cid=o['competency_id'];match_counts[cid]=match_counts.get(cid,0)+{'Low':1,'Medium':2,'High':3}.get(o.get('priority'),1)
+    # Rank assessed weaknesses first, using match observations as an additional signal.
+    ranked=sorted(competencies,key=lambda c:(-(6-scores[c['competency_id']] if c['competency_id'] in scores else 0)-min(match_counts.get(c['competency_id'],0),6),c['domain'],c['competency']))
+    suggested=[c for c in ranked if c['competency_id'] in scores or c['competency_id'] in match_counts][:5]
+    labels={f"{c['domain']} | {c['competency']}":c for c in competencies}
+    proposed=[f"{c['domain']} | {c['competency']}" for c in suggested]
+    if suggested:
+        blue_table(['Suggested competency','Assessment rating','Match weakness score'],[(f"{c['domain']} | {c['competency']}",scores.get(c['competency_id'],'—'),match_counts.get(c['competency_id'],0)) for c in suggested],numeric_columns=(1,2))
+        st.caption('Suggestions prioritise low assessment ratings and repeated match weaknesses. This is a transparent starting heuristic, not a validated coaching score.')
+    else:st.info('No assessment or match weaknesses recorded. Select competencies manually to start.')
+    if focus=='Automatic':
+        chosen=proposed
+        st.write('**Automatically selected focus:** '+(', '.join(chosen) if chosen else 'None available'))
+    else:
+        chosen=st.multiselect('Choose training competencies',list(labels),default=proposed if focus=='Assisted' else [],key='planner_focus')
+    st.markdown('<div class="tm-player-banner"><strong>3. Suggested Training Session</strong></div>',unsafe_allow_html=True)
+    if not chosen:
+        st.info('Choose at least one competency, or save assessment ratings to receive automatic suggestions.')
+    else:
+        level=profile.get('level','Intermediate')
+        wanted={f"{labels[label]['domain']}|{labels[label]['competency']}" for label in chosen}
+        eligible=[d for d in drills if d['Skill Key'] in wanted and d['Level']==level and d['Intensity'] in ('',intensity)]
+        if not eligible:
+            st.warning('No drills match the selected competencies, playing level and intensity. Try a different intensity or focus.')
+        else:
+            remaining=duration;session=[];used=set()
+            # Prefer a variety of competencies and session blocks, respecting original drill durations.
+            eligible.sort(key=lambda d:(d['Skill Key'],d['Session Block'],d['Drill Name']))
+            while remaining>0:
+                options=[]
+                for d in eligible:
+                    uid=(d['Skill Key'],d['Level'],d['Drill ID'])
+                    if uid in used:continue
+                    try:mins=int(float(d['Minutes']))
+                    except (ValueError,TypeError):continue
+                    if 0<mins<=remaining:options.append((d,mins,uid))
+                if not options:break
+                options.sort(key=lambda x:(sum(r[0]['Skill Key']==x[0]['Skill Key'] for r in session),sum(r[0]['Session Block']==x[0]['Session Block'] for r in session),-x[1]))
+                d,mins,uid=options[0];session.append((d,mins));used.add(uid);remaining-=mins
+            if session:
+                blue_table(['Session Block','Competency','Drill','Minutes'],[(d['Session Block'],d['Skill'],d['Drill Name'],str(mins)) for d,mins in session],numeric_columns=(3,))
+                st.write(f'**Allocated: {duration-remaining} / {duration} minutes**')
+                if remaining:st.info(f'{remaining} minutes remain unallocated. The available drills do not fit the requested duration exactly.')
+                for i,(d,mins) in enumerate(session,1):
+                    with st.expander(f"{i}. {d['Drill Name']} ({mins} min)"):
+                        blue_table(['How to Run the Drill','Success Measure'],[(d['Drill Description'] or 'Not specified',d['Success Measure'] or 'Not specified')])
+            else:st.info('No drills with valid durations fit this session. Try a longer session or another competency.')
+    st.caption('Preview only: no training plan has been written to Supabase. Editing, saving and completion tracking are planned for later phases.')
+
 else:
     st.title(page)
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.8.5 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.9A · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
