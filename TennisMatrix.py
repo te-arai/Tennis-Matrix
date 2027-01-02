@@ -1,4 +1,4 @@
-"""TennisMatrix 0.9B: Read-only Drill Library with development priority filter."""
+"""TennisMatrix 0.9B.1: Read-only Drill Library with development priority filter."""
 import csv
 import html
 import json
@@ -36,6 +36,8 @@ div[data-testid="stForm"] div[data-testid="stExpander"] summary p{color:#163b55;
 .tm-table .total{font-weight:700;background:#e0f0fb}
 .tm-table td.gap-positive{color:#18743c;font-weight:700}
 .tm-table td.gap-negative{color:#c62828;font-weight:700}
+.tm-table td.status-scheduled{color:#18743c;font-weight:700}
+.tm-table td.status-unscheduled{color:#c62828;font-weight:700}
 .st-key-dashboard-metrics [data-testid="stMetricValue"]{font-weight:800}
 .tm-player-banner{background:#d8eefb;border:1px solid #a4d0e8;border-radius:9px;color:#174765;padding:.8rem 1rem;margin:.35rem 0 1.1rem;font-size:1rem}
 </style>""",unsafe_allow_html=True)
@@ -136,7 +138,7 @@ def fmt(value,decimal=2,signed=False):
     if value is None:return '—'
     return f'{value:+.{decimal}f}' if signed else f'{value:.{decimal}f}'
 
-def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,bold_first=0,gap_column=None,five_rows=False):
+def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,bold_first=0,gap_column=None,five_rows=False,status_column=None):
     """Readable light-blue headers and right-aligned numeric columns."""
     esc=lambda value:html.escape(str(value)) if value is not None else '—'
     head=''.join(f'<th class="{"num" if i in numeric_columns else ""}">{esc(h)}</th>' for i,h in enumerate(headers))
@@ -146,6 +148,9 @@ def blue_table(headers,rows,numeric_columns=(),bold_last=False,scrollable=False,
         cells=[]
         for i,v in enumerate(row):
             classes=['num'] if i in numeric_columns else []
+            if i==status_column:
+                if v=='Scheduled':classes.append('status-scheduled')
+                elif v in ('Not Scheduled','No matching drill'):classes.append('status-unscheduled')
             if i==gap_column:
                 try:
                     gap=float(v)
@@ -193,7 +198,7 @@ with st.sidebar:
     st.title('🎾 TennisMatrix')
     page=st.radio('Navigate',['Home','Player Profile','Competency Assessment','Assessment History',
                               'Development Dashboard','Match Journal','Match History','Training Planner','Drill Library'])
-    st.caption('Version 0.9B · Cloud storage' if cloud_ready else 'Version 0.9B · Test mode (temporary)')
+    st.caption('Version 0.9B.1 · Cloud storage' if cloud_ready else 'Version 0.9B.1 · Test mode (temporary)')
 
 if page=='Home':
     st.markdown('<div class="hero"><h1>Tennis Skills Tracker and Development</h1><p>Understand your game. Track your progress. Train with purpose.</p></div>',unsafe_allow_html=True)
@@ -820,7 +825,7 @@ elif page=='Development Dashboard':
 elif page=='Training Planner':
     st.title('⏱️ Training Planner')
     player_banner()
-    st.caption('Version 0.9B: preview suggested training sessions. Plans are not saved yet.')
+    st.caption('Version 0.9B.1: preview suggested training sessions. Plans are not saved yet.')
     try:
         competencies=load_competencies()
         drills=load_drills()
@@ -951,7 +956,7 @@ elif page=='Training Planner':
             status='Scheduled' if alloc else ('No matching drill' if d is None else 'Not Scheduled')
             output.append((x['label'],d['Drill Name'] if d else 'No matching drill available',str(rec) if d else '—',str(alloc),status))
         output.append(('Cool-down','Standard cool-down','5','5','Scheduled'))
-        blue_table(['Activity / Competency','Drill','Recommended','Allocated','Status'],output,numeric_columns=(2,3))
+        blue_table(['Activity / Competency','Drill','Recommended','Allocated','Status'],output,numeric_columns=(2,3),status_column=4)
         remaining=available-allocated
         st.write(f'**Development allocation:** {allocated} / {available} minutes. '
                  f'**Coverage:** {sum(x["included"] and x["uid"] is not None for x in rows)} of {len(rows)} competencies/drills.')
@@ -1033,4 +1038,4 @@ else:
     st.info('This section is planned for a future version.')
 
 st.divider()
-st.caption('TennisMatrix · Version 0.9B · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
+st.caption('TennisMatrix · Version 0.9B.1 · '+('Permanent cloud storage connected' if cloud_ready else 'Temporary test mode'))
